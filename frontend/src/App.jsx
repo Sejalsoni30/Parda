@@ -6,25 +6,33 @@ import {
   fetchPipelineReport,
   fetchResearchAnswer,
   fetchShieldStatus,
+  runSafeCohortQuery,
 } from "./api.js";
 import { subscribeAuth } from "./firebase.js";
-import ResearchPanel from "./components/ResearchPanel.jsx";
 import QueryBuilder from "./components/QueryBuilder.jsx";
+import ResultCard from "./components/ResultCard.jsx";
+import ResearchPanel from "./components/ResearchPanel.jsx";
 import PipelineReport from "./components/PipelineReport.jsx";
-import { AuditLogPanel, AuthBar } from "./components/AuthAuditBar.jsx";
+import { AuthBar } from "./components/AuthAuditBar.jsx";
 
 export default function App() {
-  const [tab, setTab] = useState("overview");
   const [user, setUser] = useState(null);
   const [health, setHealth] = useState(null);
-  const [research, setResearch] = useState(null);
-  const [report, setReport] = useState(null);
-  const [catalog, setCatalog] = useState(null);
-  const [shieldStatus, setShieldStatus] = useState(null);
-  const [auditData, setAuditData] = useState(null);
+  const [loadingDashboard, setLoadingDashboard] = useState(true);
   const [apiError, setApiError] = useState("");
 
+  const [catalog, setCatalog] = useState(null);
+  const [research, setResearch] = useState(null);
+  const [report, setReport] = useState(null);
+  const [shieldStatus, setShieldStatus] = useState(null);
+  const [auditData, setAuditData] = useState(null);
+
+  const [queryLoading, setQueryLoading] = useState(false);
+  const [queryError, setQueryError] = useState("");
+  const [queryResult, setQueryResult] = useState(null);
+
   const loadAll = useCallback(async () => {
+    setLoadingDashboard(true);
     setApiError("");
     try {
       const h = await fetchHealth();
@@ -34,7 +42,9 @@ export default function App() {
         return;
       }
       if (!h.data?.db_ready) {
-        setApiError("Privacy database not initialized. Run `python -m parda run --data <folder>` first.");
+        setApiError(
+          "Privacy database not initialized. Run `python -m parda run --data <folder>` first."
+        );
         return;
       }
 
@@ -46,9 +56,18 @@ export default function App() {
         fetchAuditLogs(),
       ]);
 
-      if (resAns.status === 401 || pipRep.status === 401) {
-        setApiError("Authentication required: please sign in as a researcher.");
+      if ([resAns.status, pipRep.status, cat.status].includes(401)) {
+        setApiError("Authentication required: sign in as a researcher to query the private store.");
         return;
+      }
+
+      if (!resAns.ok || !pipRep.ok || !cat.ok) {
+        setApiError(
+          resAns.data?.detail ||
+            pipRep.data?.detail ||
+            cat.data?.detail ||
+            "Failed to load clinical dashboard data."
+        );
       }
 
       if (resAns.ok) setResearch(resAns.data);
@@ -57,7 +76,9 @@ export default function App() {
       if (shd.ok) setShieldStatus(shd.data);
       if (aud.ok) setAuditData(aud.data);
     } catch (err) {
-      setApiError(err.message || "Could not reach backend API.");
+      setApiError(err.message || "Could not connect to backend API.");
+    } finally {
+      setLoadingDashboard(false);
     }
   }, []);
 
@@ -69,10 +90,30 @@ export default function App() {
     return unsub;
   }, [loadAll]);
 
-  async function refreshShieldAndAudit() {
+  const refreshShieldAndAudit = useCallback(async () => {
     const [shd, aud] = await Promise.all([fetchShieldStatus(), fetchAuditLogs()]);
     if (shd.ok) setShieldStatus(shd.data);
     if (aud.ok) setAuditData(aud.data);
+  }, []);
+
+  async function handleRunQuery(payload) {
+    setQueryLoading(true);
+    setQueryError("");
+    try {
+      const resp = await runSafeCohortQuery(payload);
+      if (resp.status >= 400 && resp.status !== 403) {
+        setQueryError(resp.data?.detail || `Request failed (HTTP ${resp.status})`);
+        setQueryResult(null);
+      } else {
+        setQueryResult({ httpStatus: resp.status, ...resp.data });
+      }
+      await refreshShieldAndAudit();
+    } catch (err) {
+      setQueryError(err.message || "Network error running query.");
+      setQueryResult(null);
+    } finally {
+      setQueryLoading(false);
+    }
   }
 
   return (
@@ -83,73 +124,80 @@ export default function App() {
           <p>Answers, not identities. Privacy-first clinical analytics.</p>
         </div>
         <div className="badges">
-          <span className={`badge ${health?.db_ready ? "ok" : "warn"}`}>
+          <span className={`badge ${health?.db_ready ? "blue" : "warn"}`}>
             {health?.db_ready ? "Private DuckDB Ready" : "DB Not Loaded"}
           </span>
-          <span className="badge ok">k &gt;= 10 Gate</span>
-          <span className="badge ok">Parda Shield Active</span>
+          <span className="badge blue">k &gt;= 10 Gate</span>
+          <span className="badge blue">Parda Shield Active</span>
         </div>
       </header>
 
       <AuthBar user={user} authRequired={Boolean(health?.auth_required)} />
 
-      {apiError && (
-        <div className="alert warn" style={{ marginBottom: 18 }}>
-          <strong>Status Notice:</strong> {apiError}
+      {loadingDashboard && (
+        <div className="state-box loading" style={{ marginBottom: 18 }} role="status">
+          <span className="spinner" />
+          Loading Parda clinical privacy dashboard...
         </div>
       )}
 
-      <nav className="tabs" aria-label="Parda Sections">
-        <button
-          type="button"
-          className={`tab-btn ${tab === "overview" ? "active" : ""}`}
-          onClick={() => setTab("overview")}
+      {apiError && (
+        <div
+          className="state-box error"
+          role="alert"
+          style={{
+            marginBottom: 18,
+            display: "flex",
+            flexWrap: "wrap",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: 10,
+          }}
         >
-          Research Answer &amp; Funnel
-        </button>
-        <button
-          type="button"
-          className={`tab-btn ${tab === "query" ? "active" : ""}`}
-          onClick={() => setTab("query")}
-        >
-          Query Builder &amp; Shield
-        </button>
-        <button
-          type="button"
-          className={`tab-btn ${tab === "pipeline" ? "active" : ""}`}
-          onClick={() => setTab("pipeline")}
-        >
-          Pipeline Report
-        </button>
-        <button
-          type="button"
-          className={`tab-btn ${tab === "audit" ? "active" : ""}`}
-          onClick={() => setTab("audit")}
-        >
-          Audit Log
-        </button>
-      </nav>
-
-      {tab === "overview" && (
-        <ResearchPanel
-          research={research}
-          pandasVerification={report?.pandas_verification}
-        />
+          <span>
+            <strong>Dashboard Error:</strong> {apiError}
+          </span>
+          <button type="button" className="btn" onClick={loadAll}>
+            Retry
+          </button>
+        </div>
       )}
 
-      {tab === "query" && (
+      <main className="stack">
         <QueryBuilder
           catalog={catalog}
-          shieldStatus={shieldStatus}
-          onQueryComplete={refreshShieldAndAudit}
+          catalogLoading={loadingDashboard && !catalog}
+          queryLoading={queryLoading}
+          onSubmitQuery={handleRunQuery}
+          onResetResult={() => {
+            setQueryError("");
+            setQueryResult(null);
+          }}
         />
-      )}
 
-      {tab === "pipeline" && <PipelineReport report={report} />}
+        <ResultCard
+          queryLoading={queryLoading}
+          queryError={queryError}
+          queryResult={queryResult}
+          research={research}
+          pandasVerification={report?.pandas_verification}
+          shieldStatus={shieldStatus}
+        />
 
-      {tab === "audit" && (
-        <AuditLogPanel auditData={auditData} onRefresh={refreshShieldAndAudit} />
-      )}
+        <ResearchPanel
+          research={research}
+          loading={loadingDashboard}
+          error={apiError}
+        />
+
+        <PipelineReport
+          report={report}
+          loading={loadingDashboard}
+          error={apiError}
+          auditData={auditData}
+          onRefreshAudit={refreshShieldAndAudit}
+        />
+      </main>
     </div>
   );
 }

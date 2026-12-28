@@ -34,22 +34,18 @@ export function AuthBar({ user, authRequired }) {
   return (
     <div className="auth-bar">
       <div>
-        <strong>Researcher Session</strong>{" "}
+        <strong>Researcher Auth</strong>{" "}
         {user ? (
-          <span className="badge ok">
-            Signed in: {user.email || user.uid}
-          </span>
+          <span className="badge blue">Signed in: {user.email || user.uid}</span>
         ) : isFirebaseConfigured ? (
           <span className="badge warn">
-            {authRequired ? "Sign-in required by backend" : "Not signed in"}
+            {authRequired ? "Sign-in required" : "Not signed in"}
           </span>
         ) : (
-          <span className="badge">
-            Local Offline Demo Mode (Firebase web keys not configured)
-          </span>
+          <span className="badge">Offline / Local Demo Mode</span>
         )}
-        <div className="muted" style={{ marginTop: 4 }}>
-          Firebase handles researcher login &amp; server audit logs only. Direct browser Firestore access is denied; zero patient data enters Firebase.
+        <div className="muted" style={{ marginTop: 2 }}>
+          Firebase Auth &amp; Firestore handle researcher login and audit logs only. Zero patient data in Firebase.
         </div>
         {authError && (
           <div style={{ color: "var(--danger)", fontSize: "0.85rem", marginTop: 4 }}>
@@ -91,68 +87,5 @@ export function AuthBar({ user, authRequired }) {
         </div>
       )}
     </div>
-  );
-}
-
-export function AuditLogPanel({ auditData, onRefresh }) {
-  const logs = auditData?.entries || [];
-
-  return (
-    <section className="card">
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
-        <div>
-          <h2 style={{ marginBottom: 4 }}>Researcher Audit Log</h2>
-          <p className="muted" style={{ marginTop: 0 }}>
-            Backend storage mode: <code>{auditData?.backend || "local_memory"}</code> · Zero patient IDs or clinical records logged.
-          </p>
-        </div>
-        <button type="button" className="btn" onClick={onRefresh}>
-          Refresh
-        </button>
-      </div>
-
-      {logs.length === 0 ? (
-        <p className="muted">No researcher queries logged yet in this session.</p>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>Timestamp (UTC)</th>
-              <th>Researcher</th>
-              <th>Action</th>
-              <th>Filters</th>
-              <th>Outcome</th>
-              <th>Count</th>
-            </tr>
-          </thead>
-          <tbody>
-            {logs.map((entry, idx) => (
-              <tr key={idx}>
-                <td><code>{entry.timestamp_utc}</code></td>
-                <td><code>{entry.researcher_uid}</code></td>
-                <td>{entry.action}</td>
-                <td><code>{(entry.filter_categories || []).join(", ") || "none"}</code></td>
-                <td>
-                  {entry.allowed ? (
-                    <span className="badge ok">ALLOWED</span>
-                  ) : (
-                    <span className="badge danger">
-                      {entry.shield_blocked ? "SHIELD BLOCKED" : "SUPPRESSED"}
-                    </span>
-                  )}
-                </td>
-                <td>
-                  {entry.result_count === null || entry.result_count === undefined ? (
-                    <code>null</code>
-                  ) : (
-                    entry.result_count.toLocaleString()
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </section>
   );
 }
