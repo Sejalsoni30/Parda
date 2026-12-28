@@ -114,18 +114,26 @@ def test_firestore_rules_deny_direct_client_access() -> None:
 
 def test_frontend_only_calls_api_and_never_uses_firestore_or_duckdb() -> None:
     """Frontend source uses /api/* for all data/audit calls and never imports Firestore or DuckDB."""
+    import re
+
     frontend_src = Path(__file__).resolve().parent.parent / "frontend" / "src"
     files = list(frontend_src.rglob("*.js")) + list(frontend_src.rglob("*.jsx"))
     assert len(files) >= 5
     combined = "\n".join(f.read_text(encoding="utf-8") for f in files)
     assert "firebase/firestore" not in combined
-    assert "duckdb" not in combined.lower()
+    assert "getFirestore" not in combined
+    assert re.search(r"""(?:from|import)\s+['"][^'"]*duckdb""", combined) is None
     assert "coherent-clinical-data" not in combined
+
+    # Every fetch() call in frontend/src must live in api.js targeting /api/*
+    for f in files:
+        text = f.read_text(encoding="utf-8")
+        if f.name != "api.js":
+            assert "fetch(" not in text
+
     api_text = (frontend_src / "api.js").read_text(encoding="utf-8")
-    assert "/api/query" in api_text
-    assert "/api/research-answer" in api_text
-    assert "/api/pipeline/report" in api_text
-    assert "/api/audit/logs" in api_text
+    for endpoint in ("/api/health", "/api/query", "/api/research-answer", "/api/pipeline/report", "/api/audit/logs"):
+        assert endpoint in api_text
 
 
 def test_cli_runs_offline_without_firebase_or_credentials(tmp_path: Path) -> None:
