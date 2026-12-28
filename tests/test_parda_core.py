@@ -196,12 +196,13 @@ def test_wrong_unit_is_rejected_and_logged_without_identifiers(tmp_path: Path) -
 
     con = duckdb.connect(str(db), read_only=True)
     try:
-        rows = con.execute("SELECT stage, source_table, reason, detail FROM rejected_rows").fetchall()
+        rows = con.execute("SELECT stage, source_file, source_row_num, reason, detail FROM rejected_rows").fetchall()
         assert len(rows) == 1
         assert rows[0][0] == "normalize"
-        assert rows[0][1] == "observations"
-        assert rows[0][2] == "wrong_unit"
-        assert "SYNTH-0013" not in rows[0][3]
+        assert rows[0][1] == "observations.csv"
+        assert rows[0][2] >= 1
+        assert rows[0][3] == "wrong_unit"
+        assert "SYNTH-0013" not in rows[0][4]
     finally:
         con.close()
 
@@ -493,4 +494,109 @@ def test_normalization_units_generic_drugs_and_funnel_diff_suppression(tmp_path:
         for j in range(i + 1, len(visible)):
             diff = abs(visible[i] - visible[j])
             assert diff == 0 or diff >= 10
+
+
+def test_generated_hmac_key_file_persists_and_is_stable_without_env_var(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """When PARDA_HMAC_KEY is unset, Parda generates a key file and reuses it across runs."""
+    monkeypatch.delenv("PARDA_HMAC_KEY", raising=False)
+    patients, conditions, medications, observations = _build_base_dataset(tmp_path, count=20)
+    data_dir = tmp_path / "csvs"
+    _write_dataset(data_dir, patients, conditions, medications, observations)
+
+    key_file = tmp_path / "out" / ".parda_hmac_key"
+    db1 = tmp_path / "out" / "r1.duckdb"
+    db2 = tmp_path / "out" / "r2.duckdb"
+
+    rep1 = run_pipeline(data_dir, db_path=db1, verify_pandas=False)
+    assert rep1["privacy"]["hmac_key_source"] == "generated_key_file:.parda_hmac_key"
+    assert key_file.is_file()
+
+    rep2 = run_pipeline(data_dir, db_path=db2, verify_pandas=False)
+    assert rep2["privacy"]["hmac_key_source"] == "key_file:.parda_hmac_key"
+
+    c1 = duckdb.connect(str(db1), read_only=True)
+    c2 = duckdb.connect(str(db2), read_only=True)
+    try:
+        ids1 = sorted(r[0] for r in c1.execute("SELECT patient_id FROM private_patients").fetchall())
+        ids2 = sorted(r[0] for r in c2.execute("SELECT patient_id FROM private_patients").fetchall())
+        assert ids1 == ids2
+    finally:
+        c1.close()
+        c2.close()
+
+
+def test_query_api_age_at_first_drug_and_later_day_answers_research_question(tmp_path: Path) -> None:
+    """POST /api/query supports min_age_at_first_drug & later_day_than_first_drug and matches /api/research-answer."""
+    patients, conditions, medications, observations = _build_base_dataset(tmp_path, count=28)
+    # Patient 25: age 17 at metformin -> excluded by min_age_at_first_drug=18
+    patients[24] = _make_patient("SYNTH-0025", "2003-01-01")
+    conditions.append({"START": "2019-01-01", "STOP": "", "PATIENT": "SYNTH-0025", "ENCOUNTER": "E25C", "CODE": "44054006", "DESCRIPTION": "Diabetes"})
+    medications.append({"START": "2020-06-01T10:00:00Z", "STOP": "", "PATIENT": "SYNTH-0025", "PAYER": "PAY-1", "ENCOUNTER": "E25M", "CODE": "860975", "DESCRIPTION": "24 HR Metformin hydrochloride 500 MG Extended Release Oral Tablet", "BASE_COST": "10", "PAYER_COVERAGE": "5", "DISPENSES": "1", "TOTALCOST": "10"})
+    observations.append({"DATE": "2020-06-05T10:00:00Z", "PATIENT": "SYNTH-0025", "ENCOUNTER": "E25O", "CODE": "4548-4", "DESCRIPTION": "Hemoglobin A1c", "VALUE": "7.5", "UNITS": "%", "TYPE": "numeric"})
+
+    # Patient 26: HbA1c on SAME day -> excluded by later_day_than_first_drug=True
+    conditions.append({"START": "2019-01-01", "STOP": "", "PATIENT": "SYNTH-0026", "ENCOUNTER": "E26C", "CODE": "44054006", "DESCRIPTION": "Diabetes"})
+    medications.append({"START": "2020-06-01T10:00:00Z", "STOP": "", "PATIENT": "SYNTH-0026", "PAYER": "PAY-1", "ENCOUNTER": "E26M", "CODE": "860975", "DESCRIPTION": "24 HR Metformin hydrochloride 500 MG Extended Release Oral Tablet", "BASE_COST": "10", "PAYER_COVERAGE": "5", "DISPENSES": "1", "TOTALCOST": "10"})
+    observations.append({"DATE": "2020-06-01T23:00:00Z", "PATIENT": "SYNTH-0026", "ENCOUNTER": "E26O", "CODE": "4548-4", "DESCRIPTION": "Hemoglobin A1c", "VALUE": "7.5", "UNITS": "%", "TYPE": "numeric"})
+
+    data_dir = tmp_path / "csvs"
+    _write_dataset(data_dir, patients, conditions, medications, observations)
+    db = tmp_path / "api_q.duckdb"
+    run_pipeline(data_dir, db_path=db, hmac_key="api-q-key", as_of_date=date(2026, 12, 28))
+
+    client = TestClient(create_app(db_path=db))
+    res_api = client.get("/api/research-answer")
+    assert res_api.status_code == 200
+    assert res_api.json()["answer_count"] == 12
+
+    q_resp = client.post(
+        "/api/query",
+        json={
+            "diagnosis": {"code": "44054006"},
+            "drug": {"generic_name": "metformin", "min_age_at_first_drug": 18},
+            "lab": {"code": "4548-4", "op": ">", "value": 5.7, "unit": "%", "later_day_than_first_drug": True},
+        },
+    )
+    assert q_resp.status_code == 200
+    assert q_resp.json()["patient_count"] == 12
+
+    # Invalid: later_day_than_first_drug without drug filter -> 422
+    bad_req = client.post(
+        "/api/query",
+        json={"lab": {"code": "4548-4", "op": ">", "value": 5.7, "later_day_than_first_drug": True}},
+    )
+    assert bad_req.status_code == 422
+
+
+def test_standalone_pandas_script_shares_no_code_and_no_firebase() -> None:
+    """Verify scripts/verify_pandas.py shares zero parda imports and backend has zero Firebase references."""
+    import ast
+
+    root = Path(__file__).resolve().parent.parent
+    pandas_script = (root / "scripts" / "verify_pandas.py").read_text(encoding="utf-8")
+    tree = ast.parse(pandas_script)
+    imported = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                imported.add(alias.name.split(".")[0])
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            imported.add(node.module.split(".")[0])
+    assert "parda" not in imported
+
+    for py_file in (root / "parda").glob("*.py"):
+        py_tree = ast.parse(py_file.read_text(encoding="utf-8"))
+        for node in ast.walk(py_tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    assert "firebase" not in alias.name.lower()
+                    assert "firestore" not in alias.name.lower()
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                assert "firebase" not in node.module.lower()
+                assert "firestore" not in node.module.lower()
+
+    req_txt = (root / "requirements.txt").read_text(encoding="utf-8").lower()
+    assert "firebase" not in req_txt
 

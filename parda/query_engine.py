@@ -1,4 +1,4 @@
-"""Phase 5: Privacy-preserving structured query engine (no raw SQL, no record-level data, k>=10)."""
+"""Phase 5 + Phase 9: Privacy-preserving structured query engine (no raw SQL, no record-level data, k>=10)."""
 
 from __future__ import annotations
 
@@ -28,11 +28,19 @@ class DrugFilter(BaseModel):
     model_config = ConfigDict(extra="forbid")
     generic_name: str | None = None
     code: str | None = None
+    min_age_at_first_drug: int | None = Field(default=None, ge=0, le=130)
+    max_age_at_first_drug: int | None = Field(default=None, ge=0, le=130)
 
     @model_validator(mode="after")
-    def _has_value(self) -> "DrugFilter":
+    def _validate_drug(self) -> "DrugFilter":
         if not (self.generic_name and self.generic_name.strip()) and not (self.code and self.code.strip()):
             raise ValueError("DrugFilter requires 'generic_name' or 'code'.")
+        if (
+            self.min_age_at_first_drug is not None
+            and self.max_age_at_first_drug is not None
+            and self.max_age_at_first_drug < self.min_age_at_first_drug
+        ):
+            raise ValueError("DrugFilter 'max_age_at_first_drug' must be >= 'min_age_at_first_drug'.")
         return self
 
 
@@ -44,6 +52,7 @@ class LabFilter(BaseModel):
     value: float
     value_max: float | None = None
     unit: str | None = None
+    later_day_than_first_drug: bool = False
 
     @model_validator(mode="after")
     def _validate_lab(self) -> "LabFilter":
@@ -71,9 +80,11 @@ class CohortQueryRequest(BaseModel):
     demographics: DemographicsFilter | None = None
 
     @model_validator(mode="after")
-    def _at_least_one(self) -> "CohortQueryRequest":
+    def _validate_query(self) -> "CohortQueryRequest":
         if not any([self.diagnosis, self.drug, self.lab, self.demographics]):
             raise ValueError("Provide at least one filter (diagnosis, drug, lab, or demographics).")
+        if self.lab and self.lab.later_day_than_first_drug and not self.drug:
+            raise ValueError("LabFilter with 'later_day_than_first_drug=True' requires a 'drug' filter.")
         return self
 
 
@@ -165,36 +176,86 @@ def evaluate_matching_patients(
 
     if query.drug:
         rx = query.drug
-        conds = []
+        rx_conds = []
         if rx.code and rx.code.strip():
-            conds.append("code = ?")
+            rx_conds.append("code = ?")
             params.append(rx.code.strip())
         if rx.generic_name and rx.generic_name.strip():
-            conds.append("LOWER(generic_name) LIKE ?")
-            params.append(f"%{rx.generic_name.strip().lower()}%")
-        ctes.append(f"rx_pts AS (SELECT DISTINCT patient_id FROM private_medications WHERE {' AND '.join(conds)})")
+            ing = rx.generic_name.strip().lower()
+            if "/" in ing:
+                rx_conds.append("LOWER(generic_name) = ?")
+                params.append(ing)
+            else:
+                rx_conds.append(
+                    "(LOWER(generic_name) = ? "
+                    "OR LOWER(generic_name) LIKE ? "
+                    "OR LOWER(generic_name) LIKE ? "
+                    "OR LOWER(generic_name) LIKE ?)"
+                )
+                params.extend([ing, f"{ing} / %", f"% / {ing}", f"% / {ing} / %"])
+
+        age_conds = ["1=1"]
+        if rx.min_age_at_first_drug is not None:
+            age_conds.append("age_at_first_drug >= ?")
+            params.append(rx.min_age_at_first_drug)
+        if rx.max_age_at_first_drug is not None:
+            age_conds.append("age_at_first_drug <= ?")
+            params.append(rx.max_age_at_first_drug)
+
+        ctes.append(
+            f"""rx_first AS (
+                SELECT
+                    patient_id,
+                    MIN(start_date) AS first_drug_date,
+                    ARG_MIN(age_at_start, start_date) AS age_at_first_drug
+                FROM private_medications
+                WHERE {' AND '.join(rx_conds)}
+                GROUP BY patient_id
+            ),
+            rx_pts AS (
+                SELECT patient_id, first_drug_date
+                FROM rx_first
+                WHERE {' AND '.join(age_conds)}
+            )"""
+        )
         joins.append("JOIN rx_pts USING (patient_id)")
 
     if query.lab:
         lb = query.lab
-        val1, val2, _ = _normalize_lab_threshold(con, lb)
-        conds = ["value_type = 'numeric'"]
+        val1, val2, canonical_unit = _normalize_lab_threshold(con, lb)
+        conds = ["o.value_type = 'numeric'"]
         if lb.code and lb.code.strip():
-            conds.append("code = ?")
+            conds.append("o.code = ?")
             params.append(lb.code.strip())
         if lb.description and lb.description.strip():
-            conds.append("LOWER(description) LIKE ?")
+            conds.append("LOWER(o.description) LIKE ?")
             params.append(f"%{lb.description.strip().lower()}%")
+        if canonical_unit:
+            conds.append("o.unit = ?")
+            params.append(canonical_unit)
 
         if lb.op == "between":
-            conds.append("numeric_value BETWEEN ? AND ?")
+            conds.append("o.numeric_value BETWEEN ? AND ?")
             params.extend([val1, val2])
         else:
             op_sql = "=" if lb.op == "==" else lb.op
-            conds.append(f"numeric_value {op_sql} ?")
+            conds.append(f"o.numeric_value {op_sql} ?")
             params.append(val1)
 
-        ctes.append(f"lab_pts AS (SELECT DISTINCT patient_id FROM private_observations WHERE {' AND '.join(conds)})")
+        if lb.later_day_than_first_drug:
+            conds.append("o.obs_date > rx_pts.first_drug_date")
+            ctes.append(
+                f"""lab_pts AS (
+                    SELECT DISTINCT o.patient_id
+                    FROM private_observations o
+                    JOIN rx_pts ON o.patient_id = rx_pts.patient_id
+                    WHERE {' AND '.join(conds)}
+                )"""
+            )
+        else:
+            ctes.append(
+                f"lab_pts AS (SELECT DISTINCT o.patient_id FROM private_observations o WHERE {' AND '.join(conds)})"
+            )
         joins.append("JOIN lab_pts USING (patient_id)")
 
     sql = (
@@ -274,12 +335,21 @@ def list_safe_filter_catalog(con: duckdb.DuckDBPyConnection) -> dict[str, list[d
             "SELECT DISTINCT code, description FROM private_conditions ORDER BY description, code"
         ).fetchall()
     ]
-    drugs = [
-        {"generic_name": name}
+    # Split compound generic strings into sorted distinct ingredients plus full generic names
+    raw_drugs = [
+        name
         for (name,) in con.execute(
             "SELECT DISTINCT generic_name FROM private_medications ORDER BY generic_name"
         ).fetchall()
     ]
+    ingredient_set: set[str] = set()
+    for name in raw_drugs:
+        for part in name.split(" / "):
+            cleaned = part.strip()
+            if cleaned:
+                ingredient_set.add(cleaned)
+    drugs = [{"generic_name": ing} for ing in sorted(ingredient_set)]
+
     labs = [
         {"code": code, "description": desc, "unit": unit}
         for code, desc, unit in con.execute(

@@ -112,8 +112,8 @@ def _split_table_with_audit(
 
     con.execute(
         f"""
-        INSERT INTO rejected_rows (stage, source_table, source_row_num, reason, detail)
-        SELECT 'ingest', '{table_name}', _row_num, _reject_reason, _reject_detail
+        INSERT INTO rejected_rows (stage, source_table, source_file, source_row_num, reason, detail)
+        SELECT 'ingest', '{table_name}', '{table_name}.csv', _row_num, _reject_reason, _reject_detail
         FROM checked_{table_name}
         WHERE _reject_reason IS NOT NULL
         """
@@ -172,6 +172,7 @@ def ingest_csvs(
         CREATE OR REPLACE TABLE rejected_rows (
             stage VARCHAR,
             source_table VARCHAR,
+            source_file VARCHAR,
             source_row_num BIGINT,
             reason VARCHAR,
             detail VARCHAR
@@ -252,8 +253,8 @@ def ingest_csvs(
     )
     con.execute(
         """
-        INSERT INTO rejected_rows (stage, source_table, source_row_num, reason, detail)
-        SELECT 'ingest', 'patients', _row_num, _reject_reason, _reject_detail
+        INSERT INTO rejected_rows (stage, source_table, source_file, source_row_num, reason, detail)
+        SELECT 'ingest', 'patients', 'patients.csv', _row_num, _reject_reason, _reject_detail
         FROM checked_patients WHERE _reject_reason IS NOT NULL
         """
     )

@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 from datetime import date
+from pathlib import Path
 from typing import Any
 
 import duckdb
@@ -65,11 +66,12 @@ def _load_temp_df(
 def apply_privacy(
     con: duckdb.DuckDBPyConnection,
     hmac_key: str | None = None,
+    key_file: Path | None = None,
     as_of_date: date | None = None,
     drop_staging: bool = True,
 ) -> dict[str, Any]:
     """Produce de-identified private_* tables from norm_* tables."""
-    key_bytes, key_source = resolve_hmac_key(hmac_key)
+    key_bytes, key_source = resolve_hmac_key(hmac_key, key_file=key_file)
     ref_date = (as_of_date or date.today()).isoformat()
 
     # 1. Build patient privacy mapping (HMAC ID + deterministic date shift)

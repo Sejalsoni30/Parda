@@ -6,14 +6,13 @@ data/
 *.duckdb.wal
 *.parquet
 
-# Secrets and credentials - NEVER commit
+# Secrets and generated HMAC keys - NEVER commit
 .env
 .env.*
 !.env.example
-*firebase-adminsdk*.json
-*serviceAccount*.json
-*.pem
+.parda_hmac_key
 *.key
+*.pem
 
 # Python
 .venv/

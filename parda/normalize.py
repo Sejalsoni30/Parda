@@ -279,10 +279,11 @@ def normalize_tables(con: duckdb.DuckDBPyConnection) -> dict[str, Any]:
 
         con.execute(
             f"""
-            INSERT INTO rejected_rows (stage, source_table, source_row_num, reason, detail)
+            INSERT INTO rejected_rows (stage, source_table, source_file, source_row_num, reason, detail)
             SELECT
                 'normalize',
                 '{tname}',
+                '{tname}.csv',
                 _row_num,
                 CASE WHEN NOT _known_patient THEN 'unknown_patient' ELSE 'impossible_date' END,
                 CASE
@@ -343,8 +344,8 @@ def normalize_tables(con: duckdb.DuckDBPyConnection) -> dict[str, Any]:
         )
         con.execute(
             f"""
-            INSERT INTO rejected_rows (stage, source_table, source_row_num, reason, detail)
-            SELECT 'normalize', '{tname}', _row_num, 'duplicate_row', 'Exact duplicate row in {tname}.csv'
+            INSERT INTO rejected_rows (stage, source_table, source_file, source_row_num, reason, detail)
+            SELECT 'normalize', '{tname}', '{tname}.csv', _row_num, 'duplicate_row', 'Exact duplicate row in {tname}.csv'
             FROM deduped_{tname}
             WHERE _dup_seq > 1
             """
@@ -548,8 +549,8 @@ def normalize_tables(con: duckdb.DuckDBPyConnection) -> dict[str, Any]:
 
     con.execute(
         """
-        INSERT INTO rejected_rows (stage, source_table, source_row_num, reason, detail)
-        SELECT 'normalize', 'observations', _row_num, 'wrong_unit', reject_detail
+        INSERT INTO rejected_rows (stage, source_table, source_file, source_row_num, reason, detail)
+        SELECT 'normalize', 'observations', 'observations.csv', _row_num, 'wrong_unit', reject_detail
         FROM obs_unit_checked
         WHERE reject_flag
         """

@@ -1,8 +1,9 @@
-"""Phase 8: Offline-capable Typer CLI (`python -m parda run --data <folder>`)."""
+"""Offline-capable Typer CLI (`python -m parda run --data <folder>`)."""
 
 from __future__ import annotations
 
 import json
+import os
 from datetime import date
 from pathlib import Path
 from typing import Optional
@@ -21,6 +22,7 @@ from parda.query_engine import (
     LabFilter,
     run_safe_query,
 )
+from parda.shield import assert_no_leaks
 
 app = typer.Typer(
     name="parda",
@@ -49,7 +51,7 @@ def run(
     verify_pandas: bool = typer.Option(
         True,
         "--verify-pandas/--no-verify-pandas",
-        help="Cross-verify research answer with independent Pandas pipeline.",
+        help="Cross-verify research answer with standalone raw-CSV Pandas script.",
     ),
     json_output: bool = typer.Option(
         False,
@@ -70,6 +72,7 @@ def run(
         typer.secho(f"Pipeline failed: {exc}", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1) from exc
 
+    assert_no_leaks(report)
     if json_output:
         typer.echo(json.dumps(report, indent=2))
         return
@@ -82,7 +85,7 @@ def run(
     for tbl, info in report["ingest"]["tables"].items():
         norm_cnt = report["normalize"]["normalized_row_counts"][tbl]
         typer.echo(
-            f"  - {tbl:12s}: total={info['total_rows']:,}, "
+            f"  - {tbl}.csv: total={info['total_rows']:,}, "
             f"ingest_rejected={info['rejected_rows']:,}, final_private={norm_cnt:,}"
         )
 
@@ -96,19 +99,20 @@ def run(
     else:
         for item in report["rejected_summary"]:
             typer.echo(
-                f"  - [{item['stage']}] {item['source_table']} -> {item['reason']}: {item['count']:,}"
+                f"  - [{item['stage']}] {item['file']} -> {item['reason']}: {item['count']:,}"
             )
 
     res = report["research"]
     typer.echo("\nResearch Question:")
     typer.echo(f"  {res['question']}")
     ans_display = "SUPPRESSED (<10 or complement <10)" if res["suppressed"] else str(res["answer_count"])
-    typer.secho(f"  Answer (DuckDB private store): {ans_display}", fg=typer.colors.CYAN, bold=True)
+    typer.secho(f"  Answer (DuckDB Query API):   {ans_display}", fg=typer.colors.CYAN, bold=True)
 
     if report["pandas_verification"] is not None:
         pv = report["pandas_verification"]
+        pv_disp = "SUPPRESSED" if pv["suppressed"] else str(pv["pandas_final_answer"])
         typer.echo(
-            f"  Independent Pandas check:      {pv['pandas_final_answer']} "
+            f"  Standalone Pandas verifier:  {pv_disp} "
             f"(matches={pv['matches_duckdb_final_answer']})"
         )
 
@@ -118,12 +122,21 @@ def query(
     db: Path = typer.Option(DEFAULT_DB_PATH, "--db", help="Path to de-identified DuckDB database."),
     dx_code: Optional[str] = typer.Option(None, "--dx-code", help="SNOMED diagnosis code."),
     dx_desc: Optional[str] = typer.Option(None, "--dx-desc", help="Diagnosis description substring."),
-    drug: Optional[str] = typer.Option(None, "--drug", help="Generic drug name."),
+    drug: Optional[str] = typer.Option(None, "--drug", help="Generic drug ingredient name."),
+    min_age_at_drug: Optional[int] = typer.Option(
+        None, "--min-age-at-drug", help="Minimum patient age at first prescription of the drug."
+    ),
+    max_age_at_drug: Optional[int] = typer.Option(
+        None, "--max-age-at-drug", help="Maximum patient age at first prescription of the drug."
+    ),
     lab_code: Optional[str] = typer.Option(None, "--lab-code", help="LOINC lab code."),
     lab_op: str = typer.Option(">", "--lab-op", help="Comparison operator (>, >=, <, <=, ==, between)."),
     lab_val: Optional[float] = typer.Option(None, "--lab-val", help="Lab comparison threshold."),
     lab_val_max: Optional[float] = typer.Option(None, "--lab-val-max", help="Upper threshold for 'between'."),
     lab_unit: Optional[str] = typer.Option(None, "--lab-unit", help="Optional unit check/conversion."),
+    lab_later_day: bool = typer.Option(
+        False, "--lab-later-day", help="Require lab observation on a strictly later day than first drug start."
+    ),
     min_age: Optional[int] = typer.Option(None, "--min-age", help="Minimum patient age."),
     max_age: Optional[int] = typer.Option(None, "--max-age", help="Maximum patient age."),
     gender: Optional[str] = typer.Option(None, "--gender", help="Gender (M or F)."),
@@ -135,13 +148,20 @@ def query(
 
     req = CohortQueryRequest(
         diagnosis=DiagnosisFilter(code=dx_code, description=dx_desc) if (dx_code or dx_desc) else None,
-        drug=DrugFilter(generic_name=drug) if drug else None,
+        drug=DrugFilter(
+            generic_name=drug,
+            min_age_at_first_drug=min_age_at_drug,
+            max_age_at_first_drug=max_age_at_drug,
+        )
+        if drug
+        else None,
         lab=LabFilter(
             code=lab_code,
             op=lab_op,  # type: ignore[arg-type]
             value=lab_val,
             value_max=lab_val_max,
             unit=lab_unit,
+            later_day_than_first_drug=lab_later_day,
         )
         if (lab_code and lab_val is not None)
         else None,
@@ -168,8 +188,6 @@ def serve(
     port: int = typer.Option(8000, "--port", help="Bind port."),
 ) -> None:
     """Start the FastAPI backend server."""
-    import os
-
     os.environ["PARDA_DB_PATH"] = str(db)
     uvicorn.run("parda.api:create_app", factory=True, host=host, port=port, reload=False)
 
@@ -187,13 +205,13 @@ def demo(
         help="DuckDB database path to build/query.",
     ),
 ) -> None:
-    """Run an end-to-end demo: research answer, safe queries, and suppressed small-cohort query."""
+    """Run an end-to-end demo: research answer via Query API, standalone Pandas verify, and refusal check."""
     typer.secho("=== 1. Running Pipeline (Offline, No Credentials) ===", bold=True)
     report = run_pipeline(data_dir=data, db_path=db, verify_pandas=True)
     res = report["research"]
     typer.echo(f"Question: {res['question']}")
-    typer.secho(f"DuckDB Answer: {res['answer_count']}", fg=typer.colors.GREEN, bold=True)
-    typer.echo(f"Pandas Check:  {report['pandas_verification']['pandas_final_answer']}")
+    typer.secho(f"DuckDB Query API Answer: {res['answer_count']}", fg=typer.colors.GREEN, bold=True)
+    typer.echo(f"Standalone Pandas Check: {report['pandas_verification']['pandas_final_answer']}")
     typer.echo("Safe Cohort Funnel:")
     for step in res["funnel"]:
         val = "SUPPRESSED" if step["suppressed"] else f"{step['count']:,}"
