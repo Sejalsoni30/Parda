@@ -8,6 +8,7 @@ import {
   runSafeCohortQuery,
 } from "./api.js";
 import HomePage from "./components/HomePage.jsx";
+import PardaLogo from "./components/PardaLogo.jsx";
 import QueryBuilder from "./components/QueryBuilder.jsx";
 import ResultCard from "./components/ResultCard.jsx";
 import ResearchPanel from "./components/ResearchPanel.jsx";
@@ -129,8 +130,11 @@ export default function App() {
             className="brand-btn"
             onClick={() => navigate("home")}
           >
-            <span className="brand-title">Parda</span>
-            <span className="brand-sub">Answers, not identities.</span>
+            <PardaLogo size={34} />
+            <span className="brand-copy">
+              <span className="brand-title">Parda</span>
+              <span className="brand-sub">Answers, not identities.</span>
+            </span>
           </button>
 
           <nav className="nav-links" aria-label="Primary Navigation">
@@ -260,9 +264,12 @@ export default function App() {
 
       <footer className="footer">
         <div className="footer-inner">
-          <div className="muted">
-            Parda · Synthetic data credit: <strong>Coherent Data Set, MITRE, CC BY 4.0</strong> ·
-            Works offline, no login.
+          <div className="footer-brand">
+            <PardaLogo size={24} />
+            <div className="muted">
+              Parda · Synthetic data credit: <strong>Coherent Data Set, MITRE, CC BY 4.0</strong> ·
+              Works offline, no login.
+            </div>
           </div>
           <div className="footer-links" aria-label="Footer Navigation">
             <button type="button" className="link-btn" onClick={() => navigate("home")}>

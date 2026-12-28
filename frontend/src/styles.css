@@ -70,7 +70,32 @@ body {
   text-align: left;
   cursor: pointer;
   display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.brand-copy {
+  display: flex;
   align-items: baseline;
+  gap: 8px;
+}
+
+.parda-logo {
+  flex-shrink: 0;
+  display: block;
+}
+
+.hero-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.footer-brand {
+  display: flex;
+  align-items: center;
   gap: 10px;
 }
 

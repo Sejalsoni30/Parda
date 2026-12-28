@@ -1,4 +1,5 @@
 import React from "react";
+import PardaLogo from "./PardaLogo.jsx";
 import ScrollReveal from "./ScrollReveal.jsx";
 
 export default function HomePage({
@@ -16,7 +17,12 @@ export default function HomePage({
   return (
     <div className="stack">
       <section className="hero">
-        <span className="hero-kicker">Privacy-First Clinical Analytics · Synthetic Data</span>
+        <div className="hero-top">
+          <PardaLogo size={48} />
+          <span className="hero-kicker" style={{ marginBottom: 0 }}>
+            Privacy-First Clinical Analytics · Synthetic Data
+          </span>
+        </div>
         <h1>Answers, not identities.</h1>
         <p className="hero-lead">
           Parda transforms raw multi-table clinical CSVs into a de-identified DuckDB store with
