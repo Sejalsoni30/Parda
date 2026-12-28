@@ -179,13 +179,12 @@ export default function App() {
           queryLoading={queryLoading}
           queryError={queryError}
           queryResult={queryResult}
-          research={research}
-          pandasVerification={report?.pandas_verification}
           shieldStatus={shieldStatus}
         />
 
         <ResearchPanel
           research={research}
+          pandasVerification={report?.pandas_verification}
           loading={loadingDashboard}
           error={apiError}
         />

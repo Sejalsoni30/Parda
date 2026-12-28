@@ -4,8 +4,6 @@ export default function ResultCard({
   queryLoading,
   queryError,
   queryResult,
-  research,
-  pandasVerification,
   shieldStatus,
 }) {
   return (
@@ -66,28 +64,7 @@ export default function ResultCard({
 
       {!queryLoading && !queryError && !queryResult && (
         <div className="state-box neutral">
-          Run a structured query above (or click a preset) to inspect live aggregate counts or privacy refusals.
-        </div>
-      )}
-
-      {research && (
-        <div className="hero-answer" style={{ marginTop: 16, marginBottom: 0 }}>
-          <span className="big-number">
-            {research.suppressed ? "SUPPRESSED" : research.answer_count?.toLocaleString()}
-          </span>
-          <div>
-            <div>
-              <strong>Verified Hackathon Research Answer</strong>
-            </div>
-            <div className="muted">{research.question}</div>
-            {pandasVerification && (
-              <div className="muted" style={{ marginTop: 4 }}>
-                Independent Pandas verification:{" "}
-                <code>{pandasVerification.pandas_final_answer}</code> (
-                {pandasVerification.matches_duckdb_final_answer ? "exact match" : "mismatch"})
-              </div>
-            )}
-          </div>
+          Run a structured query above (or click a preset) to view an aggregate patient count or privacy refusal.
         </div>
       )}
 

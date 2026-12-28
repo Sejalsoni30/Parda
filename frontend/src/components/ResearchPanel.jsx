@@ -1,6 +1,6 @@
 import React from "react";
 
-export default function ResearchPanel({ research, loading, error }) {
+export default function ResearchPanel({ research, pandasVerification, loading, error }) {
   return (
     <section className="card" aria-labelledby="cohort-funnel-heading">
       <div className="card-header">
@@ -11,7 +11,7 @@ export default function ResearchPanel({ research, loading, error }) {
       {loading && !research && (
         <div className="state-box loading" role="status">
           <span className="spinner" />
-          Loading cohort funnel stages...
+          Loading cohort answer and safe funnel stages...
         </div>
       )}
 
@@ -23,8 +23,31 @@ export default function ResearchPanel({ research, loading, error }) {
 
       {research && (
         <>
+          <div className="hero-answer" style={{ marginTop: 4 }}>
+            <span className="big-number">
+              {research.suppressed ? "SUPPRESSED" : research.answer_count?.toLocaleString()}
+            </span>
+            <div>
+              <div>
+                <strong>
+                  {research.suppressed
+                    ? "Research answer suppressed (< 10 or complement < 10)"
+                    : "Verified Hackathon Research Answer"}
+                </strong>
+              </div>
+              <div className="muted">{research.question}</div>
+              {pandasVerification && (
+                <div className="muted" style={{ marginTop: 4 }}>
+                  Independent Pandas verification:{" "}
+                  <code>{pandasVerification.pandas_final_answer}</code> (
+                  {pandasVerification.matches_duckdb_final_answer ? "exact match" : "mismatch"})
+                </div>
+              )}
+            </div>
+          </div>
+
           <p className="muted" style={{ marginTop: 0 }}>
-            Each stage enforces <code>count &gt;= 10</code>, complement <code>&gt;= 10</code>, and no{" "}
+            Each funnel stage enforces <code>count &gt;= 10</code>, complement <code>&gt;= 10</code>, and no{" "}
             <code>1–9</code> patient drop between any visible stages.
           </p>
 

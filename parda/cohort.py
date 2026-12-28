@@ -78,14 +78,25 @@ def answer_research_question_duckdb(con: duckdb.DuckDBPyConnection) -> dict[str,
         ("HbA1c (LOINC 4548-4) > 5.7% on a later day", int(stage_rows[4])),
     ]
 
-    # Suppress any count < k, complement < k, or step difference (1..9) against all earlier visible stages.
+    final_count = int(stage_rows[4])
+    final_suppressed = (
+        final_count < MIN_COHORT_SIZE or (total_patients - final_count) < MIN_COHORT_SIZE
+    )
+
+    # Suppress any count < k, complement < k, or step difference (1..9) against all earlier visible stages
+    # and (when visible) against final_count so intermediate stages never reveal a 1..9 drop to the answer.
     safe_funnel: list[dict[str, Any]] = []
     shown_values: list[int] = []
     for idx, (label, cnt) in enumerate(steps_raw):
         small_cnt = cnt < MIN_COHORT_SIZE
         small_comp = idx > 0 and (total_patients - cnt) < MIN_COHORT_SIZE
         small_diff = any(0 < abs(prev - cnt) < MIN_COHORT_SIZE for prev in shown_values)
-        suppressed = small_cnt or small_comp or small_diff
+        small_diff_to_final = (
+            not final_suppressed
+            and idx < len(steps_raw) - 1
+            and 0 < abs(cnt - final_count) < MIN_COHORT_SIZE
+        )
+        suppressed = small_cnt or small_comp or small_diff or small_diff_to_final
         safe_funnel.append(
             {
                 "stage": idx + 1,
@@ -101,11 +112,6 @@ def answer_research_question_duckdb(con: duckdb.DuckDBPyConnection) -> dict[str,
         )
         if not suppressed:
             shown_values.append(cnt)
-
-    final_count = int(stage_rows[4])
-    final_suppressed = (
-        final_count < MIN_COHORT_SIZE or (total_patients - final_count) < MIN_COHORT_SIZE
-    )
 
     return {
         "answer_count": None if final_suppressed else final_count,

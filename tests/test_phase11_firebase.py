@@ -112,6 +112,22 @@ def test_firestore_rules_deny_direct_client_access() -> None:
     assert "allow read, write: if false;" in text
 
 
+def test_frontend_only_calls_api_and_never_uses_firestore_or_duckdb() -> None:
+    """Frontend source uses /api/* for all data/audit calls and never imports Firestore or DuckDB."""
+    frontend_src = Path(__file__).resolve().parent.parent / "frontend" / "src"
+    files = list(frontend_src.rglob("*.js")) + list(frontend_src.rglob("*.jsx"))
+    assert len(files) >= 5
+    combined = "\n".join(f.read_text(encoding="utf-8") for f in files)
+    assert "firebase/firestore" not in combined
+    assert "duckdb" not in combined.lower()
+    assert "coherent-clinical-data" not in combined
+    api_text = (frontend_src / "api.js").read_text(encoding="utf-8")
+    assert "/api/query" in api_text
+    assert "/api/research-answer" in api_text
+    assert "/api/pipeline/report" in api_text
+    assert "/api/audit/logs" in api_text
+
+
 def test_cli_runs_offline_without_firebase_or_credentials(tmp_path: Path) -> None:
     """CLI `python -m parda run` works offline without Firebase or env credentials."""
     patients, conditions, medications, observations = _build_base_dataset(tmp_path, count=24)

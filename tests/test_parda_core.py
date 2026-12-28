@@ -485,8 +485,10 @@ def test_normalization_units_generic_drugs_and_funnel_diff_suppression(tmp_path:
     assert report["research"]["answer_count"] == 12
     assert report["pandas_verification"]["pandas_final_answer"] == 12
 
-    # Check no pair of visible funnel counts differs by 1..9
+    # Check no visible funnel count is < 10 and no pair of visible funnel counts differs by 1..9
     visible = [s["count"] for s in report["research"]["funnel"] if s["count"] is not None]
+    assert all(c >= 10 for c in visible)
+    assert [s["count"] for s in report["research"]["funnel"]] == [26, None, None, None, 12]
     for i in range(len(visible)):
         for j in range(i + 1, len(visible)):
             diff = abs(visible[i] - visible[j])
