@@ -9,6 +9,7 @@ data/
 # Secrets and credentials - NEVER commit
 .env
 .env.*
+!.env.example
 *firebase-adminsdk*.json
 *serviceAccount*.json
 *.pem
@@ -27,6 +28,7 @@ __pycache__/
 node_modules/
 frontend/dist/
 frontend/.env*
+!frontend/.env.example
 
 # Logs / temporary artifacts
 logs/

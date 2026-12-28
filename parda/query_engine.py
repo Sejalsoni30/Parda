@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from parda.config import MIN_COHORT_SIZE
 from parda.normalize import CANONICAL_LOINC_UNITS, UNIT_CONVERSIONS
+from parda.shield import PardaShield, assert_no_leaks
 
 
 class DiagnosisFilter(BaseModel):
@@ -81,6 +82,7 @@ class SafeQueryResponse(BaseModel):
     patient_count: int | None
     total_patients: int
     min_cohort_threshold: int = MIN_COHORT_SIZE
+    shield_blocked: bool = False
     refusal_reason: str | None = None
     query_summary: dict[str, Any]
 
@@ -217,29 +219,51 @@ def check_k_anonymity(count: int, total_patients: int, k: int = MIN_COHORT_SIZE)
 def run_safe_query(
     con: duckdb.DuckDBPyConnection,
     query: CohortQueryRequest,
+    shield: PardaShield | None = None,
 ) -> SafeQueryResponse:
-    """Execute a structured cohort count query enforcing k>=10 and complement>=10."""
+    """Execute a structured cohort count query enforcing k>=10, complement>=10, and optional Parda Shield."""
     matched_ids, total_patients = evaluate_matching_patients(con, query)
     count = len(matched_ids)
     refusal = check_k_anonymity(count, total_patients)
 
     summary = query.model_dump(exclude_none=True)
     if refusal is not None:
-        return SafeQueryResponse(
+        resp = SafeQueryResponse(
             allowed=False,
             patient_count=None,
             total_patients=total_patients,
+            shield_blocked=False,
             refusal_reason=refusal,
             query_summary=summary,
         )
+        assert_no_leaks(resp.model_dump())
+        return resp
 
-    return SafeQueryResponse(
+    if shield is not None:
+        all_ids = {r[0] for r in con.execute("SELECT patient_id FROM private_patients").fetchall()}
+        shield_ok, shield_reason = shield.check_and_record(matched_ids, all_ids)
+        if not shield_ok:
+            resp = SafeQueryResponse(
+                allowed=False,
+                patient_count=None,
+                total_patients=total_patients,
+                shield_blocked=True,
+                refusal_reason=shield_reason,
+                query_summary=summary,
+            )
+            assert_no_leaks(resp.model_dump())
+            return resp
+
+    resp = SafeQueryResponse(
         allowed=True,
         patient_count=count,
         total_patients=total_patients,
+        shield_blocked=False,
         refusal_reason=None,
         query_summary=summary,
     )
+    assert_no_leaks(resp.model_dump())
+    return resp
 
 
 def list_safe_filter_catalog(con: duckdb.DuckDBPyConnection) -> dict[str, list[dict[str, Any]]]:
