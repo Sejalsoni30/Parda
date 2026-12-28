@@ -8,11 +8,13 @@ export default function QueryBuilder({
   onResetResult,
 }) {
   const [dxCode, setDxCode] = useState("44054006");
-  const [drugName, setDrugName] = useState("");
-  const [labCode, setLabCode] = useState("");
+  const [drugName, setDrugName] = useState("metformin");
+  const [minAgeAtDrug, setMinAgeAtDrug] = useState("18");
+  const [labCode, setLabCode] = useState("4548-4");
   const [labOp, setLabOp] = useState(">");
   const [labValue, setLabValue] = useState("5.7");
   const [labValueMax, setLabValueMax] = useState("8.0");
+  const [laterDayThanDrug, setLaterDayThanDrug] = useState(true);
   const [minAge, setMinAge] = useState("");
   const [maxAge, setMaxAge] = useState("");
   const [gender, setGender] = useState("");
@@ -24,15 +26,26 @@ export default function QueryBuilder({
     e.preventDefault();
     setLocalError("");
 
+    if (labCode && laterDayThanDrug && !drugName) {
+      setLocalError("Checking a lab on a later day than first drug start requires selecting a drug.");
+      return;
+    }
+
     const payload = {};
     if (dxCode) payload.diagnosis = { code: dxCode };
-    if (drugName) payload.drug = { generic_name: drugName };
+    if (drugName) {
+      payload.drug = { generic_name: drugName };
+      if (minAgeAtDrug !== "") {
+        payload.drug.min_age_at_first_drug = Number(minAgeAtDrug);
+      }
+    }
     if (labCode && labValue !== "") {
       payload.lab = {
         code: labCode,
         op: labOp,
         value: Number(labValue),
         unit: selectedLab?.unit || undefined,
+        later_day_than_first_drug: laterDayThanDrug,
       };
       if (labOp === "between") {
         payload.lab.value_max = Number(labValueMax);
@@ -56,9 +69,11 @@ export default function QueryBuilder({
     setLocalError("");
     setDxCode(preset.dxCode || "");
     setDrugName(preset.drugName || "");
+    setMinAgeAtDrug(preset.minAgeAtDrug || "");
     setLabCode(preset.labCode || "");
     setLabOp(preset.labOp || ">");
     setLabValue(preset.labValue || "5.7");
+    setLaterDayThanDrug(Boolean(preset.laterDayThanDrug));
     setMinAge(preset.minAge || "");
     setMaxAge(preset.maxAge || "");
     setGender(preset.gender || "");
@@ -68,7 +83,9 @@ export default function QueryBuilder({
   function handleClear() {
     setDxCode("");
     setDrugName("");
+    setMinAgeAtDrug("");
     setLabCode("");
+    setLaterDayThanDrug(false);
     setMinAge("");
     setMaxAge("");
     setGender("");
@@ -83,11 +100,40 @@ export default function QueryBuilder({
         <span className="step-tag">1 · Structured Filters</span>
       </div>
       <p className="muted" style={{ marginTop: 0 }}>
-        Count patients by diagnosis, generic drug, lab threshold, or demographics. No raw SQL or
-        individual records are permitted.
+        Build aggregate cohort counts by diagnosis, generic drug ingredient, age at first drug,
+        lab threshold, or later-day lab test. Raw SQL and record-level outputs are disabled.
       </p>
 
       <div className="btn-row" style={{ marginBottom: 14 }}>
+        <button
+          type="button"
+          className="btn primary"
+          disabled={queryLoading}
+          onClick={() =>
+            runPreset({
+              dxCode: "44054006",
+              drugName: "metformin",
+              minAgeAtDrug: "18",
+              labCode: "4548-4",
+              labOp: ">",
+              labValue: "5.7",
+              laterDayThanDrug: true,
+              payload: {
+                diagnosis: { code: "44054006" },
+                drug: { generic_name: "metformin", min_age_at_first_drug: 18 },
+                lab: {
+                  code: "4548-4",
+                  op: ">",
+                  value: 5.7,
+                  unit: "%",
+                  later_day_than_first_drug: true,
+                },
+              },
+            })
+          }
+        >
+          Research Question Cohort
+        </button>
         <button
           type="button"
           className="btn"
@@ -116,21 +162,6 @@ export default function QueryBuilder({
         </button>
         <button
           type="button"
-          className="btn"
-          disabled={queryLoading}
-          onClick={() =>
-            runPreset({
-              labCode: "4548-4",
-              labOp: ">",
-              labValue: "5.7",
-              payload: { lab: { code: "4548-4", op: ">", value: 5.7, unit: "%" } },
-            })
-          }
-        >
-          HbA1c &gt; 5.7%
-        </button>
-        <button
-          type="button"
           className="btn danger-outline"
           disabled={queryLoading}
           onClick={() =>
@@ -147,7 +178,7 @@ export default function QueryBuilder({
       {catalogLoading && (
         <div className="state-box loading" style={{ marginBottom: 14 }}>
           <span className="spinner" />
-          Loading normalized diagnosis, drug, and lab options...
+          Loading normalized diagnosis, drug ingredient, and lab catalogs...
         </div>
       )}
 
@@ -166,8 +197,16 @@ export default function QueryBuilder({
           </label>
 
           <label className="field">
-            Generic Drug
-            <select value={drugName} onChange={(e) => setDrugName(e.target.value)} disabled={queryLoading}>
+            Drug Ingredient (Generic)
+            <select
+              value={drugName}
+              onChange={(e) => {
+                const val = e.target.value;
+                setDrugName(val);
+                if (!val) setLaterDayThanDrug(false);
+              }}
+              disabled={queryLoading}
+            >
               <option value="">Any medication</option>
               {(catalog?.drugs || []).map((d) => (
                 <option key={d.generic_name} value={d.generic_name}>
@@ -176,6 +215,21 @@ export default function QueryBuilder({
               ))}
             </select>
           </label>
+
+          {drugName && (
+            <label className="field">
+              Min Age at First Drug
+              <input
+                type="number"
+                min="0"
+                max="130"
+                placeholder="e.g. 18"
+                value={minAgeAtDrug}
+                onChange={(e) => setMinAgeAtDrug(e.target.value)}
+                disabled={queryLoading}
+              />
+            </label>
+          )}
 
           <label className="field">
             Lab Test (LOINC)
@@ -192,7 +246,7 @@ export default function QueryBuilder({
           {labCode && (
             <>
               <label className="field">
-                Operator
+                Lab Operator
                 <select value={labOp} onChange={(e) => setLabOp(e.target.value)} disabled={queryLoading}>
                   <option value=">">&gt; (above)</option>
                   <option value=">=">&gt;=</option>
@@ -204,7 +258,7 @@ export default function QueryBuilder({
               </label>
 
               <label className="field">
-                Value ({selectedLab?.unit || ""})
+                Threshold ({selectedLab?.unit || ""})
                 <input
                   type="number"
                   step="any"
@@ -216,7 +270,7 @@ export default function QueryBuilder({
 
               {labOp === "between" && (
                 <label className="field">
-                  Max Value ({selectedLab?.unit || ""})
+                  Max Threshold ({selectedLab?.unit || ""})
                   <input
                     type="number"
                     step="any"
@@ -230,12 +284,12 @@ export default function QueryBuilder({
           )}
 
           <label className="field">
-            Min Age
+            Min Current/Final Age
             <input
               type="number"
               min="0"
               max="130"
-              placeholder="e.g. 18"
+              placeholder="Optional"
               value={minAge}
               onChange={(e) => setMinAge(e.target.value)}
               disabled={queryLoading}
@@ -243,12 +297,12 @@ export default function QueryBuilder({
           </label>
 
           <label className="field">
-            Max Age
+            Max Current/Final Age
             <input
               type="number"
               min="0"
               max="130"
-              placeholder="e.g. 90"
+              placeholder="Optional"
               value={maxAge}
               onChange={(e) => setMaxAge(e.target.value)}
               disabled={queryLoading}
@@ -264,6 +318,20 @@ export default function QueryBuilder({
             </select>
           </label>
         </div>
+
+        {labCode && drugName && (
+          <div style={{ marginBottom: 14 }}>
+            <label className="checkbox-field">
+              <input
+                type="checkbox"
+                checked={laterDayThanDrug}
+                onChange={(e) => setLaterDayThanDrug(e.target.checked)}
+                disabled={queryLoading}
+              />
+              Require lab test on a strictly later calendar day than first {drugName} start
+            </label>
+          </div>
+        )}
 
         <div className="btn-row">
           <button type="submit" className="btn primary" disabled={queryLoading}>

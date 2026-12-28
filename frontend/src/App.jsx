@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  fetchAuditLogs,
   fetchFilterCatalog,
   fetchHealth,
   fetchPipelineReport,
@@ -8,15 +7,22 @@ import {
   fetchShieldStatus,
   runSafeCohortQuery,
 } from "./api.js";
-import { subscribeAuth } from "./firebase.js";
+import HomePage from "./components/HomePage.jsx";
 import QueryBuilder from "./components/QueryBuilder.jsx";
 import ResultCard from "./components/ResultCard.jsx";
 import ResearchPanel from "./components/ResearchPanel.jsx";
 import PipelineReport from "./components/PipelineReport.jsx";
-import { AuthBar } from "./components/AuthAuditBar.jsx";
+import { AboutPage, PrivacyPage, TermsPage } from "./components/StaticPages.jsx";
+
+const VALID_PAGES = new Set(["home", "explore", "pipeline", "about", "privacy", "terms"]);
+
+function readHashPage() {
+  const raw = window.location.hash.replace(/^#/, "").trim().toLowerCase();
+  return VALID_PAGES.has(raw) ? raw : "home";
+}
 
 export default function App() {
-  const [user, setUser] = useState(null);
+  const [page, setPage] = useState(readHashPage);
   const [health, setHealth] = useState(null);
   const [loadingDashboard, setLoadingDashboard] = useState(true);
   const [apiError, setApiError] = useState("");
@@ -25,11 +31,25 @@ export default function App() {
   const [research, setResearch] = useState(null);
   const [report, setReport] = useState(null);
   const [shieldStatus, setShieldStatus] = useState(null);
-  const [auditData, setAuditData] = useState(null);
 
   const [queryLoading, setQueryLoading] = useState(false);
   const [queryError, setQueryError] = useState("");
   const [queryResult, setQueryResult] = useState(null);
+
+  const navigate = useCallback((nextPage) => {
+    if (!VALID_PAGES.has(nextPage)) return;
+    setPage(nextPage);
+    if (window.location.hash !== `#${nextPage}`) {
+      window.location.hash = nextPage;
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, []);
+
+  useEffect(() => {
+    const onHashChange = () => setPage(readHashPage());
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
 
   const loadAll = useCallback(async () => {
     setLoadingDashboard(true);
@@ -48,25 +68,19 @@ export default function App() {
         return;
       }
 
-      const [resAns, pipRep, cat, shd, aud] = await Promise.all([
+      const [resAns, pipRep, cat, shd] = await Promise.all([
         fetchResearchAnswer(),
         fetchPipelineReport(),
         fetchFilterCatalog(),
         fetchShieldStatus(),
-        fetchAuditLogs(),
       ]);
-
-      if ([resAns.status, pipRep.status, cat.status].includes(401)) {
-        setApiError("Authentication required: sign in as a researcher to query the private store.");
-        return;
-      }
 
       if (!resAns.ok || !pipRep.ok || !cat.ok) {
         setApiError(
           resAns.data?.detail ||
             pipRep.data?.detail ||
             cat.data?.detail ||
-            "Failed to load clinical dashboard data."
+            "Failed to load API data."
         );
       }
 
@@ -74,7 +88,6 @@ export default function App() {
       if (pipRep.ok) setReport(pipRep.data);
       if (cat.ok) setCatalog(cat.data);
       if (shd.ok) setShieldStatus(shd.data);
-      if (aud.ok) setAuditData(aud.data);
     } catch (err) {
       setApiError(err.message || "Could not connect to backend API.");
     } finally {
@@ -83,18 +96,8 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const unsub = subscribeAuth((u) => {
-      setUser(u);
-      loadAll();
-    });
-    return unsub;
+    loadAll();
   }, [loadAll]);
-
-  const refreshShieldAndAudit = useCallback(async () => {
-    const [shd, aud] = await Promise.all([fetchShieldStatus(), fetchAuditLogs()]);
-    if (shd.ok) setShieldStatus(shd.data);
-    if (aud.ok) setAuditData(aud.data);
-  }, []);
 
   async function handleRunQuery(payload) {
     setQueryLoading(true);
@@ -107,7 +110,8 @@ export default function App() {
       } else {
         setQueryResult({ httpStatus: resp.status, ...resp.data });
       }
-      await refreshShieldAndAudit();
+      const shd = await fetchShieldStatus();
+      if (shd.ok) setShieldStatus(shd.data);
     } catch (err) {
       setQueryError(err.message || "Network error running query.");
       setQueryResult(null);
@@ -117,86 +121,171 @@ export default function App() {
   }
 
   return (
-    <div className="page">
-      <header className="topbar">
-        <div className="brand">
-          <h1>Parda</h1>
-          <p>Answers, not identities. Privacy-first clinical analytics.</p>
-        </div>
-        <div className="badges">
-          <span className={`badge ${health?.db_ready ? "blue" : "warn"}`}>
-            {health?.db_ready ? "Private DuckDB Ready" : "DB Not Loaded"}
-          </span>
-          <span className="badge blue">k &gt;= 10 Gate</span>
-          <span className="badge blue">Parda Shield Active</span>
+    <div className="site-shell">
+      <header className="navbar">
+        <div className="navbar-inner">
+          <button
+            type="button"
+            className="brand-btn"
+            onClick={() => navigate("home")}
+          >
+            <span className="brand-title">Parda</span>
+            <span className="brand-sub">Answers, not identities.</span>
+          </button>
+
+          <nav className="nav-links" aria-label="Primary Navigation">
+            <button
+              type="button"
+              className={`nav-btn ${page === "home" ? "active" : ""}`}
+              onClick={() => navigate("home")}
+            >
+              Home
+            </button>
+            <button
+              type="button"
+              className={`nav-btn ${page === "explore" ? "active" : ""}`}
+              onClick={() => navigate("explore")}
+            >
+              Explore
+            </button>
+            <button
+              type="button"
+              className={`nav-btn ${page === "pipeline" ? "active" : ""}`}
+              onClick={() => navigate("pipeline")}
+            >
+              Pipeline Report
+            </button>
+            <button
+              type="button"
+              className={`nav-btn ${page === "about" ? "active" : ""}`}
+              onClick={() => navigate("about")}
+            >
+              About / Docs
+            </button>
+          </nav>
+
+          <div className="badges">
+            <span className={`badge ${health?.db_ready ? "blue" : "warn"}`}>
+              {health?.db_ready ? "API & Store Ready" : "API Waiting"}
+            </span>
+            <span className="badge blue">Offline Mode</span>
+          </div>
         </div>
       </header>
 
-      <AuthBar user={user} authRequired={Boolean(health?.auth_required)} />
+      <main className="page">
+        {apiError && page !== "home" && (
+          <div
+            className="state-box error"
+            role="alert"
+            style={{
+              marginBottom: 18,
+              display: "flex",
+              flexWrap: "wrap",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: 10,
+            }}
+          >
+            <span>
+              <strong>API Error:</strong> {apiError}
+            </span>
+            <button type="button" className="btn" onClick={loadAll}>
+              Retry
+            </button>
+          </div>
+        )}
 
-      {loadingDashboard && (
-        <div className="state-box loading" style={{ marginBottom: 18 }} role="status">
-          <span className="spinner" />
-          Loading Parda clinical privacy dashboard...
-        </div>
-      )}
+        {page === "home" && (
+          <HomePage
+            research={research}
+            report={report}
+            loading={loadingDashboard}
+            error={apiError}
+            onNavigate={navigate}
+          />
+        )}
 
-      {apiError && (
-        <div
-          className="state-box error"
-          role="alert"
-          style={{
-            marginBottom: 18,
-            display: "flex",
-            flexWrap: "wrap",
-            justifyContent: "space-between",
-            alignItems: "center",
-            gap: 10,
-          }}
-        >
-          <span>
-            <strong>Dashboard Error:</strong> {apiError}
-          </span>
-          <button type="button" className="btn" onClick={loadAll}>
-            Retry
-          </button>
-        </div>
-      )}
+        {page === "explore" && (
+          <div className="stack">
+            <QueryBuilder
+              catalog={catalog}
+              catalogLoading={loadingDashboard && !catalog}
+              queryLoading={queryLoading}
+              onSubmitQuery={handleRunQuery}
+              onResetResult={() => {
+                setQueryError("");
+                setQueryResult(null);
+              }}
+            />
 
-      <main className="stack">
-        <QueryBuilder
-          catalog={catalog}
-          catalogLoading={loadingDashboard && !catalog}
-          queryLoading={queryLoading}
-          onSubmitQuery={handleRunQuery}
-          onResetResult={() => {
-            setQueryError("");
-            setQueryResult(null);
-          }}
-        />
+            <ResultCard
+              queryLoading={queryLoading}
+              queryError={queryError}
+              queryResult={queryResult}
+              shieldStatus={shieldStatus}
+            />
 
-        <ResultCard
-          queryLoading={queryLoading}
-          queryError={queryError}
-          queryResult={queryResult}
-          shieldStatus={shieldStatus}
-        />
+            <ResearchPanel
+              research={research}
+              pandasVerification={report?.pandas_verification}
+              loading={loadingDashboard}
+              error={apiError}
+            />
 
-        <ResearchPanel
-          research={research}
-          pandasVerification={report?.pandas_verification}
-          loading={loadingDashboard}
-          error={apiError}
-        />
+            <PipelineReport
+              report={report}
+              loading={loadingDashboard}
+              error={apiError}
+            />
+          </div>
+        )}
 
-        <PipelineReport
-          report={report}
-          loading={loadingDashboard}
-          error={apiError}
-          auditData={auditData}
-          onRefreshAudit={refreshShieldAndAudit}
-        />
+        {page === "pipeline" && (
+          <PipelineReport
+            report={report}
+            loading={loadingDashboard}
+            error={apiError}
+          />
+        )}
+
+        {page === "about" && (
+          <AboutPage shieldStatus={shieldStatus} onNavigate={navigate} />
+        )}
+
+        {page === "privacy" && <PrivacyPage onNavigate={navigate} />}
+
+        {page === "terms" && <TermsPage onNavigate={navigate} />}
       </main>
+
+      <footer className="footer">
+        <div className="footer-inner">
+          <div className="muted">
+            Parda · Synthetic data credit: <strong>Coherent Data Set, MITRE, CC BY 4.0</strong> ·
+            Works offline, no login.
+          </div>
+          <div className="footer-links" aria-label="Footer Navigation">
+            <button type="button" className="link-btn" onClick={() => navigate("home")}>
+              Home
+            </button>
+            <button type="button" className="link-btn" onClick={() => navigate("explore")}>
+              Explore
+            </button>
+            <button type="button" className="link-btn" onClick={() => navigate("pipeline")}>
+              Pipeline Report
+            </button>
+            <button type="button" className="link-btn" onClick={() => navigate("about")}>
+              About / Docs
+            </button>
+            <button type="button" className="link-btn" onClick={() => navigate("privacy")}>
+              Privacy
+            </button>
+            <button type="button" className="link-btn" onClick={() => navigate("terms")}>
+              Terms
+            </button>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }

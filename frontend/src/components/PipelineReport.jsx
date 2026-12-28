@@ -1,24 +1,24 @@
 import React from "react";
 
-export default function PipelineReport({ report, loading, error, auditData, onRefreshAudit }) {
+export default function PipelineReport({ report, loading, error }) {
   const tables = report?.ingest?.tables || {};
   const normCounts = report?.normalize?.normalized_row_counts || {};
   const rulesAffected = report?.normalize?.rules_affected || {};
+  const blankDupRules = report?.normalize?.blank_and_duplicate_rules || {};
   const rejectedSummary = report?.rejected_summary || [];
   const privacy = report?.privacy || {};
-  const auditLogs = auditData?.entries || [];
 
   return (
     <section className="card" aria-labelledby="pipeline-report-heading">
       <div className="card-header">
         <h2 id="pipeline-report-heading">Pipeline Report</h2>
-        <span className="step-tag">4 · Ingest, Normalize &amp; Privacy Audit</span>
+        <span className="step-tag">4 · Ingest, Normalize &amp; Privacy</span>
       </div>
 
       {loading && !report && (
         <div className="state-box loading" role="status">
           <span className="spinner" />
-          Loading ingestion, normalization, and privacy report...
+          Loading ingestion, normalization, and de-identification report from API...
         </div>
       )}
 
@@ -29,15 +29,15 @@ export default function PipelineReport({ report, loading, error, auditData, onRe
       )}
 
       {report && (
-        <div className="stack" style={{ gap: 16 }}>
+        <div className="stack" style={{ gap: 18 }}>
           <div>
             <h3>Ingestion &amp; Private Store Counts</h3>
             <div className="table-wrap">
               <table>
                 <thead>
                   <tr>
-                    <th>File</th>
-                    <th>Total CSV Rows</th>
+                    <th>CSV File</th>
+                    <th>Total Rows</th>
                     <th>Ingest Rejected</th>
                     <th>Final Private Rows</th>
                   </tr>
@@ -89,7 +89,7 @@ export default function PipelineReport({ report, loading, error, auditData, onRe
                     <thead>
                       <tr>
                         <th>Stage</th>
-                        <th>Table</th>
+                        <th>File</th>
                         <th>Reason</th>
                         <th>Count</th>
                       </tr>
@@ -98,7 +98,7 @@ export default function PipelineReport({ report, loading, error, auditData, onRe
                       {rejectedSummary.map((item, idx) => (
                         <tr key={idx}>
                           <td>{item.stage}</td>
-                          <td><code>{item.source_table}</code></td>
+                          <td><code>{item.file || `${item.source_table}.csv`}</code></td>
                           <td><code>{item.reason}</code></td>
                           <td>{item.count.toLocaleString()}</td>
                         </tr>
@@ -110,7 +110,18 @@ export default function PipelineReport({ report, loading, error, auditData, onRe
             </div>
           </div>
 
-          <div className="state-box neutral">
+          {(blankDupRules.blanks || blankDupRules.duplicates) && (
+            <div className="state-box neutral">
+              <div>
+                <strong>Blank Value Rule:</strong> {blankDupRules.blanks}
+              </div>
+              <div style={{ marginTop: 6 }}>
+                <strong>Duplicate Rule:</strong> {blankDupRules.duplicates}
+              </div>
+            </div>
+          )}
+
+          <div className="state-box ok">
             <strong>De-identification Summary:</strong> HMAC key source{" "}
             <code>{privacy.hmac_key_source}</code> · Surrogate patients{" "}
             <code>{privacy.surrogate_patients?.toLocaleString()}</code> · Surrogate encounters{" "}
@@ -127,63 +138,6 @@ export default function PipelineReport({ report, loading, error, auditData, onRe
                 </span>
               ))}
             </div>
-          </div>
-
-          <div>
-            <div className="card-header" style={{ marginBottom: 6 }}>
-              <h3 style={{ margin: 0 }}>Researcher Query Audit Log</h3>
-              <button type="button" className="btn" onClick={onRefreshAudit}>
-                Refresh Audit Log
-              </button>
-            </div>
-            <p className="muted" style={{ marginTop: 0 }}>
-              Audit backend: <code>{auditData?.backend || "local_memory"}</code> · Firestore rules deny
-              direct browser access; zero patient data stored.
-            </p>
-            {auditLogs.length === 0 ? (
-              <p className="muted" style={{ marginBottom: 0 }}>
-                No researcher queries logged yet in this session.
-              </p>
-            ) : (
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Timestamp (UTC)</th>
-                      <th>Researcher</th>
-                      <th>Filters</th>
-                      <th>Outcome</th>
-                      <th>Count</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {auditLogs.map((entry, idx) => (
-                      <tr key={idx}>
-                        <td><code>{entry.timestamp_utc}</code></td>
-                        <td><code>{entry.researcher_uid}</code></td>
-                        <td><code>{(entry.filter_categories || []).join(", ") || "none"}</code></td>
-                        <td>
-                          {entry.allowed ? (
-                            <span className="badge blue">ALLOWED</span>
-                          ) : (
-                            <span className="badge danger">
-                              {entry.shield_blocked ? "SHIELD BLOCKED" : "SUPPRESSED"}
-                            </span>
-                          )}
-                        </td>
-                        <td>
-                          {entry.result_count === null || entry.result_count === undefined ? (
-                            <code>null</code>
-                          ) : (
-                            entry.result_count.toLocaleString()
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
           </div>
         </div>
       )}

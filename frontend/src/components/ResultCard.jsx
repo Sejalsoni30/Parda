@@ -16,7 +16,7 @@ export default function ResultCard({
       {queryLoading && (
         <div className="state-box loading" role="status">
           <span className="spinner" />
-          Evaluating structured cohort against de-identified store, k &gt;= 10 threshold, and Parda Shield...
+          Evaluating cohort query via API, k &gt;= 10 threshold, and Parda Shield...
         </div>
       )}
 
@@ -64,7 +64,7 @@ export default function ResultCard({
 
       {!queryLoading && !queryError && !queryResult && (
         <div className="state-box neutral">
-          Run a structured query above (or click a preset) to view an aggregate patient count or privacy refusal.
+          Run a structured query above (or pick a preset) to inspect live aggregate counts or privacy refusals.
         </div>
       )}
 
@@ -82,7 +82,7 @@ export default function ResultCard({
             </span>
           </div>
           <p className="muted" style={{ margin: 0 }}>
-            <strong>Shield limits:</strong> {(shieldStatus.limits || [])[0]}
+            <strong>Shield limit:</strong> {(shieldStatus.limits || [])[0]}
           </p>
         </div>
       )}

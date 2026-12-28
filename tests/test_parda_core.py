@@ -600,3 +600,29 @@ def test_standalone_pandas_script_shares_no_code_and_no_firebase() -> None:
     req_txt = (root / "requirements.txt").read_text(encoding="utf-8").lower()
     assert "firebase" not in req_txt
 
+
+def test_website_has_no_firebase_api_only_and_required_pages() -> None:
+    """Frontend has no Firebase/login, calls only /api/*, and includes all required pages & MITRE credit."""
+    import json
+
+    root = Path(__file__).resolve().parent.parent
+    pkg = json.loads((root / "frontend" / "package.json").read_text(encoding="utf-8"))
+    assert "firebase" not in pkg.get("dependencies", {})
+    assert "firebase" not in pkg.get("devDependencies", {})
+
+    frontend_src = root / "frontend" / "src"
+    files = list(frontend_src.rglob("*.js")) + list(frontend_src.rglob("*.jsx"))
+    combined = "\n".join(f.read_text(encoding="utf-8") for f in files)
+    assert "firebase" not in combined.lower()
+    assert "coherent data set" in combined.lower()
+    assert "mitre" in combined.lower()
+    assert "cc by 4.0" in combined.lower()
+
+    for f in files:
+        if f.name != "api.js":
+            assert "fetch(" not in f.read_text(encoding="utf-8")
+
+    app_text = (frontend_src / "App.jsx").read_text(encoding="utf-8")
+    for pg in ('"home"', '"explore"', '"pipeline"', '"about"', '"privacy"', '"terms"'):
+        assert pg in app_text
+

@@ -1,20 +1,12 @@
-import { getIdTokenOrNull } from "./firebase.js";
-
 const API_BASE = import.meta.env.VITE_API_BASE || "";
 
 async function requestJson(path, options = {}) {
-  const token = await getIdTokenOrNull();
-  const headers = {
-    "Content-Type": "application/json",
-    ...(options.headers || {}),
-  };
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
-
   const response = await fetch(`${API_BASE}${path}`, {
     ...options,
-    headers,
+    headers: {
+      "Content-Type": "application/json",
+      ...(options.headers || {}),
+    },
   });
 
   const data = await response.json().catch(() => ({}));
@@ -39,10 +31,6 @@ export function fetchFilterCatalog() {
 
 export function fetchShieldStatus() {
   return requestJson("/api/shield/status");
-}
-
-export function fetchAuditLogs() {
-  return requestJson("/api/audit/logs");
 }
 
 export function runSafeCohortQuery(payload) {

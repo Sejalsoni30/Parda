@@ -11,7 +11,7 @@ export default function ResearchPanel({ research, pandasVerification, loading, e
       {loading && !research && (
         <div className="state-box loading" role="status">
           <span className="spinner" />
-          Loading cohort answer and safe funnel stages...
+          Loading cohort answer and safe funnel from API...
         </div>
       )}
 
@@ -32,51 +32,57 @@ export default function ResearchPanel({ research, pandasVerification, loading, e
                 <strong>
                   {research.suppressed
                     ? "Research answer suppressed (< 10 or complement < 10)"
-                    : "Verified Hackathon Research Answer"}
+                    : "Verified Hackathon Research Answer (via Query API)"}
                 </strong>
               </div>
               <div className="muted">{research.question}</div>
               {pandasVerification && (
                 <div className="muted" style={{ marginTop: 4 }}>
-                  Independent Pandas verification:{" "}
-                  <code>{pandasVerification.pandas_final_answer}</code> (
-                  {pandasVerification.matches_duckdb_final_answer ? "exact match" : "mismatch"})
+                  Standalone Pandas verification (<code>{pandasVerification.verifier_script}</code>):{" "}
+                  <code>
+                    {pandasVerification.suppressed
+                      ? "SUPPRESSED"
+                      : pandasVerification.pandas_final_answer}
+                  </code>{" "}
+                  ({pandasVerification.matches_duckdb_final_answer ? "exact match" : "mismatch"})
                 </div>
               )}
             </div>
           </div>
 
           <p className="muted" style={{ marginTop: 0 }}>
-            Each funnel stage enforces <code>count &gt;= 10</code>, complement <code>&gt;= 10</code>, and no{" "}
-            <code>1–9</code> patient drop between any visible stages.
+            Every visible stage enforces <code>count &gt;= 10</code>, complement <code>&gt;= 10</code>,
+            and no <code>1–9</code> difference between any visible stages.
           </p>
 
           <div className="funnel-list">
             {(research.funnel || []).map((step) => {
               const total = research.total_patients || 1;
-              const pct = step.suppressed ? 0 : Math.max(2, Math.round((step.count / total) * 100));
+              const safeShow = !step.suppressed && typeof step.count === "number" && step.count >= 10;
+              const pct = safeShow ? Math.max(2, Math.round((step.count / total) * 100)) : 0;
               return (
                 <div className="funnel-row" key={step.stage}>
                   <div className="funnel-row-head">
                     <span>
                       Stage {step.stage}: {step.label}
                     </span>
-                    {step.suppressed ? (
-                      <span className="badge danger">SUPPRESSED</span>
-                    ) : (
+                    {safeShow ? (
                       <span className="badge blue">
                         {step.count.toLocaleString()} ({((step.count / total) * 100).toFixed(1)}%)
                       </span>
+                    ) : (
+                      <span className="badge danger">SUPPRESSED</span>
                     )}
                   </div>
-                  {step.suppressed ? (
-                    <p className="muted" style={{ margin: "6px 0 0" }}>
-                      {step.suppression_reason}
-                    </p>
-                  ) : (
+                  {safeShow ? (
                     <div className="funnel-bar-bg">
                       <div className="funnel-bar-fill" style={{ width: `${pct}%` }} />
                     </div>
+                  ) : (
+                    <p className="muted" style={{ margin: "6px 0 0" }}>
+                      {step.suppression_reason ||
+                        "Suppressed to prevent small-count or step-difference re-identification."}
+                    </p>
                   )}
                 </div>
               );
