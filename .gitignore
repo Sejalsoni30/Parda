@@ -1,0 +1,34 @@
+# Raw and processed clinical data - NEVER commit
+data/
+*.csv
+*.zip
+*.duckdb
+*.duckdb.wal
+*.parquet
+
+# Secrets and credentials - NEVER commit
+.env
+.env.*
+*firebase-adminsdk*.json
+*serviceAccount*.json
+*.pem
+*.key
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Node / Frontend
+node_modules/
+frontend/dist/
+frontend/.env*
+
+# Logs / temporary artifacts
+logs/
+reports/
+*.log
