@@ -255,10 +255,10 @@ export default function App() {
             </nav>
 
             <div className="badges">
-              <span className={`badge ${health?.db_ready ? "blue" : "warn"}`}>
+              <span className={`badge ${health?.db_ready ? "teal" : "warn"}`}>
                 {health?.db_ready ? "API & Store Ready" : "API Waiting"}
               </span>
-              <span className="badge blue">Offline Mode</span>
+              <span className="badge">Offline Mode</span>
             </div>
           </div>
         </div>

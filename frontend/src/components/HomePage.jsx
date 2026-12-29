@@ -74,20 +74,36 @@ export default function HomePage({
                 {research.suppressed ? "SUPPRESSED" : answerCount?.toLocaleString()}
               </div>
               <div className="metric-lbl">Research cohort count (API)</div>
+              <div className={`metric-meta ${research.suppressed ? "warn" : ""}`.trim()}>
+                <span className={`metric-dot ${research.suppressed ? "warn" : ""}`.trim()} />
+                <span>{research.suppressed ? "Suppressed under k >= 10" : "Verified match"}</span>
+              </div>
             </div>
             <div className="metric-tile">
               <div className="metric-val">{totalPatients?.toLocaleString()}</div>
               <div className="metric-lbl">De-identified patients</div>
+              <div className="metric-meta">
+                <span className="metric-dot" />
+                <span>HMAC IDs &amp; shifted dates</span>
+              </div>
             </div>
             <div className="metric-tile">
               <div className="metric-val">
                 {((rejectedCount ?? 0) + (dedupCount ?? 0)).toLocaleString()}
               </div>
               <div className="metric-lbl">Rejected / deduplicated rows logged</div>
+              <div className="metric-meta warn">
+                <span className="metric-dot warn" />
+                <span>Audit logged, zero PII</span>
+              </div>
             </div>
             <div className="metric-tile">
               <div className="metric-val">k &gt;= 10</div>
               <div className="metric-lbl">Minimum cohort &amp; Shield diff gate</div>
+              <div className="metric-meta">
+                <span className="metric-dot" />
+                <span>Active privacy threshold</span>
+              </div>
             </div>
           </div>
         )}

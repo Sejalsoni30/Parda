@@ -118,11 +118,11 @@ export default function ResearchPanel({ research, pandasVerification, loading, e
                       Stage {step.stage}: {step.label}
                     </span>
                     {safeShow ? (
-                      <span className="badge blue">
+                      <span className="badge teal">
                         {step.count.toLocaleString()} ({((step.count / total) * 100).toFixed(1)}%)
                       </span>
                     ) : (
-                      <span className="badge danger">SUPPRESSED</span>
+                      <span className="badge warn">SUPPRESSED</span>
                     )}
                   </div>
                   {safeShow ? (

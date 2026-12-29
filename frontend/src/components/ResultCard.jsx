@@ -110,7 +110,7 @@ export default function ResultCard({
       {shieldStatus && (
         <div style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--border)" }}>
           <div className="btn-row" style={{ marginBottom: 6 }}>
-            <span className="badge blue">
+            <span className="badge teal">
               Parda Shield Sets Tracked: {shieldStatus.answered_unique_sets}
             </span>
             <span className="badge danger">

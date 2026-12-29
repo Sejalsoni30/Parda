@@ -87,7 +87,7 @@ export default function AttackSimulator({
         <div className="attack-card">
           <div className="attack-card-head">
             <strong>2-Query Differencing Attack</strong>
-            <span className="badge blue">Parda Shield</span>
+            <span className="badge teal">Parda Shield</span>
           </div>
           <p className="muted" style={{ margin: "6px 0 10px", fontSize: "0.86rem" }}>
             Sends <code>HbA1c &gt; 5.7%</code> then <code>HbA1c &gt; 5.8%</code> sequentially to
@@ -148,7 +148,7 @@ export default function AttackSimulator({
                     <td style={{ whiteSpace: "nowrap" }}>{entry.httpStatus}</td>
                     <td>
                       {entry.outcome === "ALLOWED" && (
-                        <span className="badge blue">ALLOWED</span>
+                        <span className="badge teal">ALLOWED</span>
                       )}
                       {entry.outcome === "SHIELD_BLOCKED" && (
                         <span className="badge danger">SHIELD BLOCKED</span>
