@@ -162,12 +162,43 @@ def test_leak_scanner_catches_identifiers_and_clean_api_passes(tmp_path: Path) -
 
     # Verify real endpoints emit zero leaks (including canary names/addresses from fixtures)
     patients, conditions, medications, observations = _build_base_dataset(tmp_path, count=24)
+    observations.append(
+        {
+            "DATE": "2020-06-05T10:00:00Z",
+            "PATIENT": "GHOST-CANARY-777",
+            "ENCOUNTER": "ENC-GHOST",
+            "CODE": "4548-4",
+            "DESCRIPTION": "Hemoglobin A1c",
+            "VALUE": "7.0",
+            "UNITS": "%",
+            "TYPE": "numeric",
+        }
+    )
     _write_dataset(tmp_path, patients, conditions, medications, observations)
     db = tmp_path / "scan.duckdb"
     run_pipeline(tmp_path, db_path=db, hmac_key="scan-key", as_of_date=date(2026, 12, 28))
 
     client = TestClient(create_app(db_path=db))
-    for path in ("/api/health", "/api/pipeline/report", "/api/research-answer", "/api/metadata/filters", "/api/shield/status"):
+    for path in (
+        "/api/health",
+        "/api/pipeline/report",
+        "/api/pipeline/rejections",
+        "/api/pipeline/rejections?reason=unknown_patient&limit=5",
+        "/api/research-answer",
+        "/api/metadata/filters",
+        "/api/shield/status",
+    ):
         resp = client.get(path)
         assert resp.status_code == 200
-        assert scan_for_leaks(resp.json(), canary_strings=("First1", "123 Secret St", "SYNTH-0001")) == []
+        assert (
+            scan_for_leaks(
+                resp.json(),
+                canary_strings=("First1", "123 Secret St", "SYNTH-0001", "GHOST-CANARY-777"),
+            )
+            == []
+        )
+
+    rej = client.get("/api/pipeline/rejections?reason=unknown_patient&limit=5").json()
+    assert rej["total_matching"] == 1
+    assert rej["rows"][0]["file"] == "observations.csv"
+    assert rej["rows"][0]["reason"] == "unknown_patient"

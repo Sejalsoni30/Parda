@@ -748,6 +748,21 @@ code {
   color: var(--danger);
 }
 
+.funnel-svg-wrap {
+  margin: 0 0 16px;
+  padding: 12px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.funnel-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 250px;
+}
+
 .footer {
   background: var(--surface);
   border-top: 1px solid var(--border);
@@ -868,5 +883,25 @@ code {
 @media (max-width: 380px) {
   .preset-row .btn {
     flex: 1 1 100%;
+  }
+}
+
+@media print {
+  body {
+    background: #ffffff;
+  }
+  .navbar,
+  .footer,
+  .print-hidden {
+    display: none !important;
+  }
+  .card {
+    box-shadow: none;
+    border-color: #cbd5e1;
+    break-inside: avoid;
+  }
+  .page {
+    max-width: 100%;
+    padding: 0;
   }
 }

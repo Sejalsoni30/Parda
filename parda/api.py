@@ -70,6 +70,69 @@ def create_app(db_path: Path | None = None) -> FastAPI:
         finally:
             con.close()
 
+    @app.get("/api/pipeline/rejections")
+    def pipeline_rejections(reason: str | None = None, limit: int = 40) -> JSONResponse:
+        safe_limit = max(1, min(int(limit), 200))
+        con = _connect()
+        try:
+            tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+            if "rejected_rows" not in tables:
+                return _safe_json({"total_matching": 0, "reasons": [], "rows": []})
+
+            reasons = [
+                {"reason": r, "count": c}
+                for r, c in con.execute(
+                    "SELECT reason, COUNT(*) FROM rejected_rows GROUP BY reason ORDER BY 2 DESC, 1"
+                ).fetchall()
+            ]
+            if reason and reason.strip():
+                clean_reason = reason.strip()
+                total_matching = con.execute(
+                    "SELECT COUNT(*) FROM rejected_rows WHERE reason = ?", [clean_reason]
+                ).fetchone()[0]
+                rows_raw = con.execute(
+                    """
+                    SELECT stage, source_file, source_row_num, reason, detail
+                    FROM rejected_rows
+                    WHERE reason = ?
+                    ORDER BY source_file, source_row_num
+                    LIMIT ?
+                    """,
+                    [clean_reason, safe_limit],
+                ).fetchall()
+            else:
+                total_matching = con.execute("SELECT COUNT(*) FROM rejected_rows").fetchone()[0]
+                rows_raw = con.execute(
+                    """
+                    SELECT stage, source_file, source_row_num, reason, detail
+                    FROM rejected_rows
+                    ORDER BY stage, source_file, source_row_num
+                    LIMIT ?
+                    """,
+                    [safe_limit],
+                ).fetchall()
+
+            rows = [
+                {
+                    "stage": st,
+                    "file": sfile,
+                    "row_num": int(rnum),
+                    "reason": rsn,
+                    "detail": det,
+                }
+                for st, sfile, rnum, rsn, det in rows_raw
+            ]
+            return _safe_json(
+                {
+                    "total_matching": int(total_matching),
+                    "limit": safe_limit,
+                    "reasons": reasons,
+                    "rows": rows,
+                }
+            )
+        finally:
+            con.close()
+
     @app.get("/api/research-answer")
     def research_answer() -> JSONResponse:
         con = _connect()

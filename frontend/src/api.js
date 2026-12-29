@@ -25,6 +25,13 @@ export function fetchPipelineReport() {
   return requestJson("/api/pipeline/report");
 }
 
+export function fetchPipelineRejections(reason = "", limit = 25) {
+  const params = new URLSearchParams();
+  if (reason) params.set("reason", reason);
+  params.set("limit", String(limit));
+  return requestJson(`/api/pipeline/rejections?${params.toString()}`);
+}
+
 export function fetchFilterCatalog() {
   return requestJson("/api/metadata/filters");
 }
