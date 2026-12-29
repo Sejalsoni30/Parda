@@ -748,19 +748,97 @@ code {
   color: var(--danger);
 }
 
-.funnel-svg-wrap {
+.funnel-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   margin: 0 0 16px;
-  padding: 12px;
+  padding: 16px 18px;
   background: var(--surface-muted);
   border: 1px solid var(--border);
   border-radius: 10px;
 }
 
-.funnel-svg {
-  display: block;
+.funnel-chart-row {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) 128px;
+  align-items: center;
+  gap: 12px;
+}
+
+.funnel-chart-stage {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.funnel-chart-track {
+  height: 28px;
+  background: #e6eef8;
+  border-radius: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 0 2px;
+}
+
+.funnel-chart-fill {
+  height: 100%;
+  background: var(--blue);
+  border-radius: 6px;
+  min-width: 10px;
+  transition: width 0.3s ease;
+}
+
+.funnel-chart-fill.is-final {
+  background: var(--blue-deep);
+}
+
+.funnel-chart-suppressed {
   width: 100%;
-  height: auto;
-  max-height: 250px;
+  height: 100%;
+  border-radius: 6px;
+  border: 1px solid #fca5a5;
+  background: repeating-linear-gradient(
+    -45deg,
+    #fef2f2,
+    #fef2f2 6px,
+    #fee2e2 6px,
+    #fee2e2 12px
+  );
+}
+
+.funnel-chart-value {
+  font-family: var(--mono);
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--blue-deep);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.funnel-chart-value.is-suppressed {
+  color: var(--danger);
+}
+
+@media (max-width: 540px) {
+  .funnel-chart {
+    padding: 12px;
+    gap: 12px;
+  }
+
+  .funnel-chart-row {
+    grid-template-columns: 1fr auto;
+    gap: 6px 10px;
+  }
+
+  .funnel-chart-track {
+    grid-column: 1 / -1;
+    order: 3;
+    height: 22px;
+  }
 }
 
 .footer {

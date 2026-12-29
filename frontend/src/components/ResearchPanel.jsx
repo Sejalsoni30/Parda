@@ -1,69 +1,48 @@
 import React from "react";
 
-function SafeFunnelSvg({ funnel, total }) {
+function SafeFunnelChart({ funnel, total }) {
   const safeTotal = Math.max(1, total || 1);
-  const rowH = 38;
-  const gap = 8;
-  const svgW = 640;
-  const svgH = funnel.length * (rowH + gap) + 12;
 
   return (
-    <div className="funnel-svg-wrap">
-      <svg
-        viewBox={`0 0 ${svgW} ${svgH}`}
-        className="funnel-svg"
-        role="img"
-        aria-label="Proportional safe cohort funnel diagram"
-      >
-        <defs>
-          <pattern
-            id="suppressedHatch"
-            width="8"
-            height="8"
-            patternUnits="userSpaceOnUse"
-            patternTransform="rotate(45)"
-          >
-            <rect width="8" height="8" fill="#fef2f2" />
-            <line x1="0" y1="0" x2="0" y2="8" stroke="#fecaca" strokeWidth="3" />
-          </pattern>
-        </defs>
-        {funnel.map((step, idx) => {
-          const y = 6 + idx * (rowH + gap);
-          const safeShow =
-            !step.suppressed && typeof step.count === "number" && step.count >= 10;
-          const pct = safeShow ? step.count / safeTotal : 0;
-          const barW = safeShow ? Math.max(54, Math.round(pct * (svgW - 40))) : svgW - 140;
-          const x = Math.round((svgW - barW) / 2);
-          return (
-            <g key={step.stage}>
-              <rect
-                x={x}
-                y={y}
-                width={barW}
-                height={rowH}
-                rx="8"
-                fill={safeShow ? (idx === funnel.length - 1 ? "#1e3a8a" : "#1d4ed8") : "url(#suppressedHatch)"}
-                fillOpacity={safeShow ? Math.max(0.55, 1 - idx * 0.08) : 1}
-                stroke={safeShow ? "none" : "#fca5a5"}
-                strokeWidth="1.2"
-              />
-              <text
-                x={svgW / 2}
-                y={y + rowH / 2 + 5}
-                textAnchor="middle"
-                fontSize="13"
-                fontWeight="700"
-                fill={safeShow ? "#ffffff" : "#b91c1c"}
-                fontFamily="Segoe UI, system-ui, sans-serif"
-              >
-                {safeShow
-                  ? `Stage ${step.stage}: ${step.count.toLocaleString()} (${(pct * 100).toFixed(1)}%)`
-                  : `Stage ${step.stage}: SUPPRESSED`}
-              </text>
-            </g>
-          );
-        })}
-      </svg>
+    <div
+      className="funnel-chart"
+      role="img"
+      aria-label="Proportional safe cohort funnel chart"
+    >
+      {funnel.map((step, idx) => {
+        const safeShow =
+          !step.suppressed && typeof step.count === "number" && step.count >= 10;
+        const pct = safeShow ? (step.count / safeTotal) * 100 : 0;
+        const widthPct = safeShow ? Math.max(3, Math.min(100, pct)) : 100;
+        const fillClass =
+          idx === funnel.length - 1 ? "funnel-chart-fill is-final" : "funnel-chart-fill";
+
+        return (
+          <div className="funnel-chart-row" key={step.stage}>
+            <span className="funnel-chart-stage">Stage {step.stage}</span>
+            <div className="funnel-chart-track">
+              {safeShow ? (
+                <div
+                  className={fillClass}
+                  style={{
+                    width: `${widthPct}%`,
+                    opacity: Math.max(0.62, 1 - idx * 0.08),
+                  }}
+                />
+              ) : (
+                <div className="funnel-chart-suppressed" />
+              )}
+            </div>
+            <span
+              className={`funnel-chart-value ${safeShow ? "" : "is-suppressed"}`.trim()}
+            >
+              {safeShow
+                ? `${step.count.toLocaleString()} (${pct.toFixed(1)}%)`
+                : "SUPPRESSED"}
+            </span>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -124,7 +103,7 @@ export default function ResearchPanel({ research, pandasVerification, loading, e
           </p>
 
           {(research.funnel || []).length > 0 && (
-            <SafeFunnelSvg funnel={research.funnel} total={research.total_patients} />
+            <SafeFunnelChart funnel={research.funnel} total={research.total_patients} />
           )}
 
           <div className="funnel-list">
