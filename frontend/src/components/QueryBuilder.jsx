@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 
 export default function QueryBuilder({
   catalog,
@@ -8,9 +8,12 @@ export default function QueryBuilder({
   onResetResult,
 }) {
   const [dxCode, setDxCode] = useState("44054006");
+  const [dxSearch, setDxSearch] = useState("");
   const [drugName, setDrugName] = useState("metformin");
+  const [drugSearch, setDrugSearch] = useState("");
   const [minAgeAtDrug, setMinAgeAtDrug] = useState("18");
   const [labCode, setLabCode] = useState("4548-4");
+  const [labSearch, setLabSearch] = useState("");
   const [labOp, setLabOp] = useState(">");
   const [labValue, setLabValue] = useState("5.7");
   const [labValueMax, setLabValueMax] = useState("8.0");
@@ -20,14 +23,107 @@ export default function QueryBuilder({
   const [gender, setGender] = useState("");
   const [localError, setLocalError] = useState("");
 
+  const filteredDiagnoses = useMemo(() => {
+    const all = catalog?.diagnoses || [];
+    const q = dxSearch.trim().toLowerCase();
+    if (!q) return all;
+    return all.filter(
+      (d) =>
+        d.description.toLowerCase().includes(q) ||
+        String(d.code).toLowerCase().includes(q) ||
+        d.code === dxCode
+    );
+  }, [catalog, dxSearch, dxCode]);
+
+  const filteredDrugs = useMemo(() => {
+    const all = catalog?.drugs || [];
+    const q = drugSearch.trim().toLowerCase();
+    if (!q) return all;
+    return all.filter(
+      (d) =>
+        d.generic_name.toLowerCase().includes(q) || d.generic_name === drugName
+    );
+  }, [catalog, drugSearch, drugName]);
+
+  const filteredLabs = useMemo(() => {
+    const all = catalog?.labs || [];
+    const q = labSearch.trim().toLowerCase();
+    if (!q) return all;
+    return all.filter(
+      (l) =>
+        l.description.toLowerCase().includes(q) ||
+        String(l.code).toLowerCase().includes(q) ||
+        (l.unit || "").toLowerCase().includes(q) ||
+        l.code === labCode
+    );
+  }, [catalog, labSearch, labCode]);
+
   const selectedLab = catalog?.labs?.find((l) => l.code === labCode) || null;
+  const selectedDx = catalog?.diagnoses?.find((d) => d.code === dxCode) || null;
+
+  const activeChips = [];
+  if (dxCode) {
+    activeChips.push({
+      id: "dx",
+      label: `Dx: ${selectedDx ? selectedDx.description : dxCode} (${dxCode})`,
+      clear: () => setDxCode(""),
+    });
+  }
+  if (drugName) {
+    activeChips.push({
+      id: "drug",
+      label: `Drug: ${drugName}${minAgeAtDrug !== "" ? ` (age >= ${minAgeAtDrug})` : ""}`,
+      clear: () => {
+        setDrugName("");
+        setMinAgeAtDrug("");
+        setLaterDayThanDrug(false);
+      },
+    });
+  }
+  if (labCode && labValue !== "") {
+    const rangeTxt =
+      labOp === "between" ? `${labValue}–${labValueMax}` : `${labOp} ${labValue}`;
+    activeChips.push({
+      id: "lab",
+      label: `Lab: ${labCode} ${rangeTxt} ${selectedLab?.unit || ""}${
+        laterDayThanDrug && drugName ? " (later day)" : ""
+      }`.trim(),
+      clear: () => {
+        setLabCode("");
+        setLaterDayThanDrug(false);
+      },
+    });
+  }
+  if (minAge !== "") {
+    activeChips.push({
+      id: "minAge",
+      label: `Age >= ${minAge}`,
+      clear: () => setMinAge(""),
+    });
+  }
+  if (maxAge !== "") {
+    activeChips.push({
+      id: "maxAge",
+      label: `Age <= ${maxAge}`,
+      clear: () => setMaxAge(""),
+    });
+  }
+  if (gender) {
+    activeChips.push({
+      id: "gender",
+      label: `Gender: ${gender}`,
+      clear: () => setGender(""),
+    });
+  }
 
   function handleSubmit(e) {
     e.preventDefault();
     setLocalError("");
 
     if (labCode && laterDayThanDrug && !drugName) {
-      setLocalError("Checking a lab on a later day than first drug start requires selecting a drug.");
+      setLocalError(
+        "Checking a lab on a later day than first drug start requires selecting a drug."
+      );
       return;
     }
 
@@ -82,9 +178,12 @@ export default function QueryBuilder({
 
   function handleClear() {
     setDxCode("");
+    setDxSearch("");
     setDrugName("");
+    setDrugSearch("");
     setMinAgeAtDrug("");
     setLabCode("");
+    setLabSearch("");
     setLaterDayThanDrug(false);
     setMinAge("");
     setMaxAge("");
@@ -184,20 +283,47 @@ export default function QueryBuilder({
 
       <form onSubmit={handleSubmit}>
         <div className="form-grid">
-          <label className="field">
-            Diagnosis (SNOMED)
-            <select value={dxCode} onChange={(e) => setDxCode(e.target.value)} disabled={queryLoading}>
+          <div className="field-group">
+            <label className="field">
+              Diagnosis (SNOMED)
+              <input
+                type="search"
+                className="search-input"
+                placeholder="Search diagnosis or code..."
+                value={dxSearch}
+                onChange={(e) => setDxSearch(e.target.value)}
+                disabled={queryLoading}
+                aria-label="Filter diagnosis list"
+              />
+            </label>
+            <select
+              value={dxCode}
+              onChange={(e) => setDxCode(e.target.value)}
+              disabled={queryLoading}
+              aria-label="Select diagnosis"
+            >
               <option value="">Any diagnosis</option>
-              {(catalog?.diagnoses || []).map((d) => (
+              {filteredDiagnoses.map((d) => (
                 <option key={`${d.code}-${d.description}`} value={d.code}>
                   {d.description} ({d.code})
                 </option>
               ))}
             </select>
-          </label>
+          </div>
 
-          <label className="field">
-            Drug Ingredient (Generic)
+          <div className="field-group">
+            <label className="field">
+              Drug Ingredient (Generic)
+              <input
+                type="search"
+                className="search-input"
+                placeholder="Search generic ingredient..."
+                value={drugSearch}
+                onChange={(e) => setDrugSearch(e.target.value)}
+                disabled={queryLoading}
+                aria-label="Filter drug list"
+              />
+            </label>
             <select
               value={drugName}
               onChange={(e) => {
@@ -206,15 +332,44 @@ export default function QueryBuilder({
                 if (!val) setLaterDayThanDrug(false);
               }}
               disabled={queryLoading}
+              aria-label="Select drug ingredient"
             >
               <option value="">Any medication</option>
-              {(catalog?.drugs || []).map((d) => (
+              {filteredDrugs.map((d) => (
                 <option key={d.generic_name} value={d.generic_name}>
                   {d.generic_name}
                 </option>
               ))}
             </select>
-          </label>
+          </div>
+
+          <div className="field-group">
+            <label className="field">
+              Lab Test (LOINC)
+              <input
+                type="search"
+                className="search-input"
+                placeholder="Search lab name or LOINC..."
+                value={labSearch}
+                onChange={(e) => setLabSearch(e.target.value)}
+                disabled={queryLoading}
+                aria-label="Filter lab test list"
+              />
+            </label>
+            <select
+              value={labCode}
+              onChange={(e) => setLabCode(e.target.value)}
+              disabled={queryLoading}
+              aria-label="Select lab test"
+            >
+              <option value="">No lab filter</option>
+              {filteredLabs.map((l) => (
+                <option key={`${l.code}-${l.unit}`} value={l.code}>
+                  {l.description} ({l.code}, {l.unit})
+                </option>
+              ))}
+            </select>
+          </div>
 
           {drugName && (
             <label className="field">
@@ -231,23 +386,15 @@ export default function QueryBuilder({
             </label>
           )}
 
-          <label className="field">
-            Lab Test (LOINC)
-            <select value={labCode} onChange={(e) => setLabCode(e.target.value)} disabled={queryLoading}>
-              <option value="">No lab filter</option>
-              {(catalog?.labs || []).map((l) => (
-                <option key={`${l.code}-${l.unit}`} value={l.code}>
-                  {l.description} ({l.code}, {l.unit})
-                </option>
-              ))}
-            </select>
-          </label>
-
           {labCode && (
             <>
               <label className="field">
                 Lab Operator
-                <select value={labOp} onChange={(e) => setLabOp(e.target.value)} disabled={queryLoading}>
+                <select
+                  value={labOp}
+                  onChange={(e) => setLabOp(e.target.value)}
+                  disabled={queryLoading}
+                >
                   <option value=">">&gt; (above)</option>
                   <option value=">=">&gt;=</option>
                   <option value="<">&lt;</option>
@@ -311,7 +458,11 @@ export default function QueryBuilder({
 
           <label className="field">
             Gender
-            <select value={gender} onChange={(e) => setGender(e.target.value)} disabled={queryLoading}>
+            <select
+              value={gender}
+              onChange={(e) => setGender(e.target.value)}
+              disabled={queryLoading}
+            >
               <option value="">Any</option>
               <option value="F">Female (F)</option>
               <option value="M">Male (M)</option>
@@ -333,12 +484,31 @@ export default function QueryBuilder({
           </div>
         )}
 
+        {activeChips.length > 0 && (
+          <div className="chips-row" aria-label="Active Filters">
+            {activeChips.map((chip) => (
+              <span className="chip" key={chip.id}>
+                <span>{chip.label}</span>
+                <button
+                  type="button"
+                  className="chip-remove"
+                  aria-label={`Remove filter ${chip.label}`}
+                  onClick={chip.clear}
+                  disabled={queryLoading}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+
         <div className="btn-row query-actions">
           <button type="submit" className="btn primary" disabled={queryLoading}>
             {queryLoading ? "Evaluating Query..." : "Run Safe Query"}
           </button>
           <button type="button" className="btn" onClick={handleClear} disabled={queryLoading}>
-            Clear
+            Clear All
           </button>
         </div>
       </form>

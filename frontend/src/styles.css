@@ -698,6 +698,56 @@ code {
   gap: 8px;
 }
 
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.search-input {
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 0.85rem;
+  background: var(--surface-muted);
+}
+
+.chips-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--surface-tint);
+  border: 1px solid var(--blue-border);
+  color: var(--blue-deep);
+  font-size: 0.8rem;
+  font-weight: 600;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.chip-remove {
+  border: none;
+  background: none;
+  color: var(--blue);
+  font-size: 1rem;
+  line-height: 1;
+  padding: 0 2px;
+  cursor: pointer;
+}
+
+.chip-remove:hover {
+  color: var(--danger);
+}
+
 .footer {
   background: var(--surface);
   border-top: 1px solid var(--border);

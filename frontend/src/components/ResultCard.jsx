@@ -1,4 +1,10 @@
-import React from "react";
+import React, { useState } from "react";
+
+function buildCurlCommand(summary) {
+  const payload = JSON.stringify(summary || {});
+  const escaped = payload.replace(/'/g, "'\\''");
+  return `curl -X POST http://127.0.0.1:8000/api/query -H "Content-Type: application/json" -d '${escaped}'`;
+}
 
 export default function ResultCard({
   queryLoading,
@@ -6,8 +12,23 @@ export default function ResultCard({
   queryResult,
   shieldStatus,
 }) {
+  const [copyState, setCopyState] = useState("idle");
+
+  async function handleCopyCurl() {
+    if (!queryResult?.query_summary) return;
+    const cmd = buildCurlCommand(queryResult.query_summary);
+    try {
+      await navigator.clipboard.writeText(cmd);
+      setCopyState("copied");
+      setTimeout(() => setCopyState("idle"), 2000);
+    } catch {
+      setCopyState("error");
+      setTimeout(() => setCopyState("idle"), 2500);
+    }
+  }
+
   return (
-    <section className="card" aria-labelledby="result-card-heading">
+    <section className="card" aria-labelledby="result-card-heading" aria-live="polite">
       <div className="card-header">
         <h2 id="result-card-heading">Result Card</h2>
         <span className="step-tag">2 · Safe Aggregate Output</span>
@@ -37,8 +58,19 @@ export default function ResultCard({
             <span className="badge danger">HTTP {queryResult.httpStatus} · SUPPRESSED</span>
           </div>
           <p style={{ margin: "8px 0 6px" }}>{queryResult.refusal_reason}</p>
-          <div className="muted">
-            Returned patient count: <code>null</code> (suppressed to protect individual privacy)
+          <div className="btn-row" style={{ justifyContent: "space-between", marginTop: 8 }}>
+            <span className="muted">
+              Returned patient count: <code>null</code> (suppressed to protect individual privacy)
+            </span>
+            {queryResult.query_summary && (
+              <button type="button" className="btn" onClick={handleCopyCurl}>
+                {copyState === "copied"
+                  ? "Copied curl"
+                  : copyState === "error"
+                    ? "Copy failed"
+                    : "Copy curl"}
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -54,10 +86,17 @@ export default function ResultCard({
                 </strong>{" "}
                 ({((queryResult.patient_count / queryResult.total_patients) * 100).toFixed(2)}%)
               </div>
-              <div className="muted">
+              <div className="muted" style={{ marginTop: 4 }}>
                 Active filter: <code>{JSON.stringify(queryResult.query_summary)}</code>
               </div>
             </div>
+            <button type="button" className="btn" onClick={handleCopyCurl}>
+              {copyState === "copied"
+                ? "Copied curl"
+                : copyState === "error"
+                  ? "Copy failed"
+                  : "Copy curl"}
+            </button>
           </div>
         </div>
       )}
