@@ -13,6 +13,7 @@ import QueryBuilder from "./components/QueryBuilder.jsx";
 import ResultCard from "./components/ResultCard.jsx";
 import ResearchPanel from "./components/ResearchPanel.jsx";
 import PipelineReport from "./components/PipelineReport.jsx";
+import AttackSimulator from "./components/AttackSimulator.jsx";
 import { AboutPage, PrivacyPage, TermsPage } from "./components/StaticPages.jsx";
 
 const VALID_PAGES = new Set(["home", "explore", "pipeline", "about", "privacy", "terms"]);
@@ -37,6 +38,7 @@ export default function App() {
   const [queryLoading, setQueryLoading] = useState(false);
   const [queryError, setQueryError] = useState("");
   const [queryResult, setQueryResult] = useState(null);
+  const [queryHistory, setQueryHistory] = useState([]);
 
   const navigate = useCallback((nextPage) => {
     if (!VALID_PAGES.has(nextPage)) return;
@@ -50,8 +52,15 @@ export default function App() {
 
   useEffect(() => {
     const onHashChange = () => setPage(readHashPage());
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
     window.addEventListener("hashchange", onHashChange);
-    return () => window.removeEventListener("hashchange", onHashChange);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("hashchange", onHashChange);
+      window.removeEventListener("keydown", onKeyDown);
+    };
   }, []);
 
   const loadAll = useCallback(async () => {
@@ -105,19 +114,67 @@ export default function App() {
   async function handleRunQuery(payload) {
     setQueryLoading(true);
     setQueryError("");
+    const timestamp = new Date().toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+    const summaryText = JSON.stringify(payload);
     try {
       const resp = await runSafeCohortQuery(payload);
       if (resp.status >= 400 && resp.status !== 403) {
-        setQueryError(resp.data?.detail || `Request failed (HTTP ${resp.status})`);
+        const detailText =
+          typeof resp.data?.detail === "string"
+            ? resp.data.detail
+            : `Request rejected by schema validation (HTTP ${resp.status})`;
+        setQueryError(detailText);
         setQueryResult(null);
+        setQueryHistory((prev) => [
+          {
+            id: `${Date.now()}-${Math.random()}`,
+            time: timestamp,
+            summary: summaryText,
+            httpStatus: resp.status,
+            outcome: resp.status === 422 ? "REJECTED_422" : "ERROR",
+            count: null,
+          },
+          ...prev.slice(0, 19),
+        ]);
       } else {
-        setQueryResult({ httpStatus: resp.status, ...resp.data });
+        const combined = { httpStatus: resp.status, ...resp.data };
+        setQueryResult(combined);
+        setQueryHistory((prev) => [
+          {
+            id: `${Date.now()}-${Math.random()}`,
+            time: timestamp,
+            summary: summaryText,
+            httpStatus: resp.status,
+            outcome: resp.data?.allowed
+              ? "ALLOWED"
+              : resp.data?.shield_blocked
+                ? "SHIELD_BLOCKED"
+                : "REFUSED",
+            count: resp.data?.allowed ? resp.data?.patient_count : null,
+          },
+          ...prev.slice(0, 19),
+        ]);
       }
       const shd = await fetchShieldStatus();
       if (shd.ok) setShieldStatus(shd.data);
     } catch (err) {
       setQueryError(err.message || "Network error running query.");
       setQueryResult(null);
+      setQueryHistory((prev) => [
+        {
+          id: `${Date.now()}-${Math.random()}`,
+          time: timestamp,
+          summary: summaryText,
+          httpStatus: "NET",
+          outcome: "ERROR",
+          count: null,
+        },
+        ...prev.slice(0, 19),
+      ]);
     } finally {
       setQueryLoading(false);
     }
@@ -258,6 +315,13 @@ export default function App() {
               queryError={queryError}
               queryResult={queryResult}
               shieldStatus={shieldStatus}
+            />
+
+            <AttackSimulator
+              queryLoading={queryLoading}
+              onSubmitQuery={handleRunQuery}
+              queryHistory={queryHistory}
+              onClearHistory={() => setQueryHistory([])}
             />
 
             <ResearchPanel
