@@ -104,7 +104,7 @@ export default function QueryBuilder({
         lab threshold, or later-day lab test. Raw SQL and record-level outputs are disabled.
       </p>
 
-      <div className="btn-row" style={{ marginBottom: 14 }}>
+      <div className="btn-row preset-row" style={{ marginBottom: 14 }}>
         <button
           type="button"
           className="btn primary"
@@ -333,7 +333,7 @@ export default function QueryBuilder({
           </div>
         )}
 
-        <div className="btn-row">
+        <div className="btn-row query-actions">
           <button type="submit" className="btn primary" disabled={queryLoading}>
             {queryLoading ? "Evaluating Query..." : "Run Safe Query"}
           </button>

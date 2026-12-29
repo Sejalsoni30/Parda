@@ -30,7 +30,7 @@ export default function HomePage({
           multi-query differencing protection.
         </p>
 
-        <div className="btn-row">
+        <div className="btn-row hero-actions">
           <button
             type="button"
             className="btn primary"

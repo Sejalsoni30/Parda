@@ -24,6 +24,7 @@ function readHashPage() {
 
 export default function App() {
   const [page, setPage] = useState(readHashPage);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [health, setHealth] = useState(null);
   const [loadingDashboard, setLoadingDashboard] = useState(true);
   const [apiError, setApiError] = useState("");
@@ -40,6 +41,7 @@ export default function App() {
   const navigate = useCallback((nextPage) => {
     if (!VALID_PAGES.has(nextPage)) return;
     setPage(nextPage);
+    setMenuOpen(false);
     if (window.location.hash !== `#${nextPage}`) {
       window.location.hash = nextPage;
     }
@@ -125,54 +127,82 @@ export default function App() {
     <div className="site-shell">
       <header className="navbar">
         <div className="navbar-inner">
-          <button
-            type="button"
-            className="brand-btn"
-            onClick={() => navigate("home")}
-          >
-            <PardaLogo size={34} />
-            <span className="brand-copy">
-              <span className="brand-title">Parda</span>
-              <span className="brand-sub">Answers, not identities.</span>
-            </span>
-          </button>
-
-          <nav className="nav-links" aria-label="Primary Navigation">
+          <div className="navbar-top-row">
             <button
               type="button"
-              className={`nav-btn ${page === "home" ? "active" : ""}`}
+              className="brand-btn"
               onClick={() => navigate("home")}
             >
-              Home
+              <PardaLogo size={34} />
+              <span className="brand-copy">
+                <span className="brand-title">Parda</span>
+                <span className="brand-sub">Answers, not identities.</span>
+              </span>
             </button>
-            <button
-              type="button"
-              className={`nav-btn ${page === "explore" ? "active" : ""}`}
-              onClick={() => navigate("explore")}
-            >
-              Explore
-            </button>
-            <button
-              type="button"
-              className={`nav-btn ${page === "pipeline" ? "active" : ""}`}
-              onClick={() => navigate("pipeline")}
-            >
-              Pipeline Report
-            </button>
-            <button
-              type="button"
-              className={`nav-btn ${page === "about" ? "active" : ""}`}
-              onClick={() => navigate("about")}
-            >
-              About / Docs
-            </button>
-          </nav>
 
-          <div className="badges">
-            <span className={`badge ${health?.db_ready ? "blue" : "warn"}`}>
-              {health?.db_ready ? "API & Store Ready" : "API Waiting"}
-            </span>
-            <span className="badge blue">Offline Mode</span>
+            <button
+              type="button"
+              className="menu-toggle"
+              aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"}
+              aria-expanded={menuOpen}
+              aria-controls="primary-nav-panel"
+              onClick={() => setMenuOpen((prev) => !prev)}
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+                {menuOpen ? (
+                  <>
+                    <path d="M6 6L18 18" />
+                    <path d="M18 6L6 18" />
+                  </>
+                ) : (
+                  <>
+                    <path d="M4 7H20" />
+                    <path d="M4 12H20" />
+                    <path d="M4 17H20" />
+                  </>
+                )}
+              </svg>
+            </button>
+          </div>
+
+          <div id="primary-nav-panel" className={`nav-collapse ${menuOpen ? "is-open" : ""}`}>
+            <nav className="nav-links" aria-label="Primary Navigation">
+              <button
+                type="button"
+                className={`nav-btn ${page === "home" ? "active" : ""}`}
+                onClick={() => navigate("home")}
+              >
+                Home
+              </button>
+              <button
+                type="button"
+                className={`nav-btn ${page === "explore" ? "active" : ""}`}
+                onClick={() => navigate("explore")}
+              >
+                Explore
+              </button>
+              <button
+                type="button"
+                className={`nav-btn ${page === "pipeline" ? "active" : ""}`}
+                onClick={() => navigate("pipeline")}
+              >
+                Pipeline Report
+              </button>
+              <button
+                type="button"
+                className={`nav-btn ${page === "about" ? "active" : ""}`}
+                onClick={() => navigate("about")}
+              >
+                About / Docs
+              </button>
+            </nav>
+
+            <div className="badges">
+              <span className={`badge ${health?.db_ready ? "blue" : "warn"}`}>
+                {health?.db_ready ? "API & Store Ready" : "API Waiting"}
+              </span>
+              <span className="badge blue">Offline Mode</span>
+            </div>
           </div>
         </div>
       </header>

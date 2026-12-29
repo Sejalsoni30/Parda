@@ -37,18 +37,18 @@ export default function PipelineReport({ report, loading, error }) {
                 <thead>
                   <tr>
                     <th>CSV File</th>
-                    <th>Total Rows</th>
-                    <th>Ingest Rejected</th>
-                    <th>Final Private Rows</th>
+                    <th className="num">Total Rows</th>
+                    <th className="num">Ingest Rejected</th>
+                    <th className="num">Final Private Rows</th>
                   </tr>
                 </thead>
                 <tbody>
                   {Object.entries(tables).map(([name, info]) => (
                     <tr key={name}>
                       <td><code>{name}.csv</code></td>
-                      <td>{info.total_rows.toLocaleString()}</td>
-                      <td>{info.rejected_rows.toLocaleString()}</td>
-                      <td>{(normCounts[name] ?? info.loaded_rows).toLocaleString()}</td>
+                      <td className="num">{info.total_rows.toLocaleString()}</td>
+                      <td className="num">{info.rejected_rows.toLocaleString()}</td>
+                      <td className="num">{(normCounts[name] ?? info.loaded_rows).toLocaleString()}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -64,14 +64,14 @@ export default function PipelineReport({ report, loading, error }) {
                   <thead>
                     <tr>
                       <th>Rule</th>
-                      <th>Rows Affected</th>
+                      <th className="num">Rows Affected</th>
                     </tr>
                   </thead>
                   <tbody>
                     {Object.entries(rulesAffected).map(([rule, cnt]) => (
                       <tr key={rule}>
                         <td><code>{rule}</code></td>
-                        <td>{cnt.toLocaleString()}</td>
+                        <td className="num">{cnt.toLocaleString()}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -91,7 +91,7 @@ export default function PipelineReport({ report, loading, error }) {
                         <th>Stage</th>
                         <th>File</th>
                         <th>Reason</th>
-                        <th>Count</th>
+                        <th className="num">Count</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -100,7 +100,7 @@ export default function PipelineReport({ report, loading, error }) {
                           <td>{item.stage}</td>
                           <td><code>{item.file || `${item.source_table}.csv`}</code></td>
                           <td><code>{item.reason}</code></td>
-                          <td>{item.count.toLocaleString()}</td>
+                          <td className="num">{item.count.toLocaleString()}</td>
                         </tr>
                       ))}
                     </tbody>
